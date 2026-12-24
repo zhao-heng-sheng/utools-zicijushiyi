@@ -80,7 +80,7 @@
 **官方离线包（2.4.0）**：[artifacts/字词句释义-2.4.0.upxs](artifacts/字词句释义-2.4.0.upxs)，**807,596 字节**。由 uTools 开发者工具 2.7.0「构建离线安装包」于 **2026-12-24 16:55:22**（本机时间）从 `plugin/` 生成，版本号 **2.4.0**。SHA-256：
 `DB05509551F895F936B682E2C29369AE495F64DF28FAD53B8FCC4605FF801E7B`
 
-官方工具生成的 `%TEMP%\uTools\developer-build\zrnbmj8h-2.4.0.upxs` 与交付副本大小、修改时间、SHA-256 一致；另存为对话框已取消，未手改包。**2.4.0 包尚未在全新环境独立试装，也未覆盖当前开发版**；构建成功不等于实机安装验收。2.4 改图前曾有早期 2.4.0 候选包，已用本次最终产物替换，不会交付或发布旧候选。历史 1.0.0–2.3.0 包仅作本地版本档案保留，不用于本次发布。
+[GitHub Release v2.4.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.4.0) 附件使用 ASCII 文件名 `zicijushiyi-2.4.0.upxs`，807,596 字节；平台记录的摘要与上述本地产物相同。官方工具生成的 `%TEMP%\uTools\developer-build\zrnbmj8h-2.4.0.upxs` 与交付副本大小、修改时间、SHA-256 一致；另存为对话框已取消，未手改包。**2.4.0 包尚未在全新环境独立试装，也未覆盖当前开发版**；构建成功不等于实机安装验收。2.4 改图前曾有早期 2.4.0 候选包，已用本次最终产物替换，不会交付或发布旧候选。历史 1.0.0–2.3.0 包仅作本地版本档案保留，不用于本次发布。
 
 **源码直接导入**：选 `plugin/plugin.json`，不是仓库根目录。`plugin/` 含 plugin.json、index.html、preload.js、app.js、styles.css、logo.png、core/ 和 vendor/。
 
