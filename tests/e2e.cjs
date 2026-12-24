@@ -20,6 +20,9 @@ entries['一败涂地'] = parseZdic(raw('_zdic-一败涂地.html'), '一败涂�
 entries['生僻'] = parseZdic(raw('_zdic-生僻.html'), '生僻');
 entries['练习'] = parseZdic(raw('_zdic-练习.html'), '练习');
 entries['山'] = parseZdic(raw('_zdic-山.html'), '山');
+entries['怡然自得'] = parseZdic(raw('_zdic-怡然自得.html'), '怡然自得');
+entries['垂头丧气'] = parseZdic(raw('_zdic-垂头丧气.html'), '垂头丧气');
+entries['山东'] = parseZdic(raw('_zdic-山东.html'), '山东');
 const moeFailure = parseMoedict(JSON.parse(raw('moe-一敗塗地.json')), '一败涂地');
 const passage = '暮色四合，檐角的铜铃被晚风轻轻摇响。老周的铺子里，砚台边搁着一枚龘字木雕，墙角那幅题着「𠮷光片羽」的旧匾早已褪色。他摩挲着温润的竹简，忽然觉得，日子就像檐下水洼里晃动的灯影，看似抓不住，却总能在不经意间照亮归途。';
 const passageAnnotation = fillRemotePinyin(buildAnnotation(passage), { '𠮷': 'jí' });
@@ -279,6 +282,59 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.screenshot({ path: path.join(SHOTS, '05-idiom.png') });
     await page.screenshot({ path: path.join(SHOTS, '05-idiom-full.png'), fullPage: true });
     passed.push('成语查词：踌躇满志直接显示汉典拼音、成语详解、出处、近反义词，未自动调用 AI，底部提供手动 AI 补充入口');
+
+    // ===== v2.5：近义、反义与相关组词标签都可点击，自动把该词放进输入框并重新查词典 ===== //
+    const tagInfo = await page.locator('article.entry-card .synonym-tag, article.entry-card .related-tag').evaluateAll((els) => els.map((e) => ({ tag: e.tagName, type: e.getAttribute('type'), action: e.dataset.action, word: e.dataset.word, text: e.textContent, title: e.title, aria: e.getAttribute('aria-label'), cls: e.className, disabled: e.disabled, cursor: getComputedStyle(e).cursor })));
+    assert.equal(tagInfo.length, 29, '踌躇满志应展示 7 个近义词、2 个反义词与 20 个相关组词标签');
+    assert.deepEqual(tagInfo.filter((t) => t.cls === 'synonym-tag').map((t) => t.word), ['怡然自得', '得意洋洋', '心满意足', '称心如意', '自鸣得意', '意得志满', '洋洋自得', '垂头丧气', '灰心丧气']);
+    assert.equal(tagInfo.filter((t) => t.cls === 'related-tag').length, 20);
+    assert.ok(tagInfo.every((t) => t.tag === 'BUTTON' && t.type === 'button' && t.action === 'lookup-word' && t.word === t.text && t.text.trim() === t.word && t.title === '查询「' + t.word + '」的释义' && t.aria === t.title && !t.disabled && t.cursor === 'pointer'), '所有标签应是带查询说明与指针提示的原生按钮：' + JSON.stringify(tagInfo));
+    const queryCount = () => page.evaluate(() => window.__mock.calls.analyze.length);
+    const lastQuery = () => page.evaluate(() => window.__mock.calls.analyze[window.__mock.calls.analyze.length - 1].raw);
+    await page.evaluate(() => { window.__mock.oldTagCard = document.querySelector('article.entry-card'); });
+    const countBeforeTagClick = await queryCount();
+    await page.getByRole('button', { name: '查询「怡然自得」的释义', exact: true }).click();
+    await page.waitForFunction(() => { const card = document.querySelector('article.entry-card'); const h = card && card.querySelector('.headword'); return card && card !== window.__mock.oldTagCard && h && Array.from(h.querySelectorAll('ruby')).map((e) => e.childNodes[0].textContent).join('') === '怡然自得'; });
+    assert.equal(await page.locator('#textInput').inputValue(), '怡然自得', '点击近义词后输入框应自动改为该词');
+    assert.equal(await lastQuery(), '怡然自得');
+    assert.equal(await queryCount(), countBeforeTagClick + 1, '点击一次标签应只重新查询一次');
+    assert.equal(await page.locator('article.entry-card .primary-pinyin').innerText(), 'yí rán zì dé');
+    assert.match(await page.locator('article.entry-card').innerText(), /形容喜悦而满足的样子/, '近义词点击后应自动显示它自己的词典释义');
+    await page.waitForFunction(() => !document.getElementById('toast').classList.contains('is-visible'));
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SHOTS, '28-tag-synonym-result.png') });
+    passed.push('v2.5 点击近义词：踌躇满志的近义词按钮「怡然自得」写入输入框并自动查到自己的拼音、释义；标签均为可访问原生按钮');
+
+    await page.evaluate(() => { window.__mock.oldTagCard = document.querySelector('article.entry-card'); });
+    await page.getByRole('button', { name: '查询「踌躇满志」的释义', exact: true }).click();
+    await page.waitForFunction(() => { const card = document.querySelector('article.entry-card'); const h = card && card.querySelector('.headword'); return card && card !== window.__mock.oldTagCard && h && Array.from(h.querySelectorAll('ruby')).map((e) => e.childNodes[0].textContent).join('') === '踌躇满志' && !!card.querySelector('.synonym-row.opposite'); });
+    assert.equal(await page.locator('#textInput').inputValue(), '踌躇满志');
+    const oppositeTag = page.getByRole('button', { name: '查询「垂头丧气」的释义', exact: true });
+    await oppositeTag.focus();
+    await page.evaluate(() => { window.__mock.oldTagCard = document.querySelector('article.entry-card'); });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => { const card = document.querySelector('article.entry-card'); const h = card && card.querySelector('.headword'); return card && card !== window.__mock.oldTagCard && h && Array.from(h.querySelectorAll('ruby')).map((e) => e.childNodes[0].textContent).join('') === '垂头丧气'; });
+    assert.equal(await page.locator('#textInput').inputValue(), '垂头丧气', '键盘激活反义词按钮后输入框应自动改为该词');
+    assert.equal(await lastQuery(), '垂头丧气');
+    assert.equal(await page.locator('article.entry-card .primary-pinyin').innerText(), 'chuí tóu sàng qì');
+    assert.match(await page.locator('article.entry-card').innerText(), /低着头无精打彩的样子。形容受到挫折而沮丧/, '反义词点击后应自动显示它自己的词典释义');
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SHOTS, '29-tag-antonym-result.png') });
+    passed.push('v2.5 点击反义词：键盘激活「垂头丧气」同样自动重查并显示它自己的读音与释义');
+
+    await page.locator('#textInput').fill('山');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && Array.from(h.querySelectorAll('ruby')).map((e) => e.childNodes[0].textContent).join('') === '山' && document.querySelectorAll('article.entry-card .block-related .related-tag').length === 36; });
+    await page.evaluate(() => { window.__mock.oldTagCard = document.querySelector('article.entry-card'); });
+    await page.getByRole('button', { name: '查询「山东」的释义', exact: true }).click();
+    await page.waitForFunction(() => { const card = document.querySelector('article.entry-card'); const h = card && card.querySelector('.headword'); return card && card !== window.__mock.oldTagCard && h && Array.from(h.querySelectorAll('ruby')).map((e) => e.childNodes[0].textContent).join('') === '山东'; });
+    assert.equal(await page.locator('#textInput').inputValue(), '山东', '点击相关组词后输入框应自动改为该词');
+    assert.equal(await lastQuery(), '山东');
+    assert.equal(await page.locator('article.entry-card .primary-pinyin').innerText(), 'shān dōng');
+    assert.match(await page.locator('article.entry-card').innerText(), /中国东部沿海的省/, '相关组词点击后应自动显示它自己的词典释义');
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(SHOTS, '30-tag-related-result.png') });
+    passed.push('v2.5 点击相关组词：山字条目中点击「山东」自动重查并显示山东的读音与释义');
 
     // 多音字 + 萌典折叠区。
     await page.locator('#textInput').fill('龘');

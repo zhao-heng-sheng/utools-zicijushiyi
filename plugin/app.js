@@ -666,6 +666,17 @@
     var showSynonyms = settings.showSynonyms !== false;
     var showEnglish = settings.showEnglish !== false;
     var showRelated = settings.showRelated !== false;
+    function buildLookupTag(className, word) {
+      var label = readable(word).trim();
+      if (!label) return null;
+      var tag = el('button', className, label);
+      tag.type = 'button';
+      tag.dataset.action = 'lookup-word';
+      tag.dataset.word = label;
+      tag.title = '查询「' + label + '」的释义';
+      tag.setAttribute('aria-label', tag.title);
+      return tag;
+    }
     var caption = entry.kind === 'char' ? '字义与读音' : '词语释义';
     var captionClass = '';
     if (entry.source === 'moedict') { caption = entry.kind === 'char' ? '萌典字义' : '萌典释义'; captionClass = 'caption-moe'; }
@@ -693,7 +704,10 @@
         var row = el('div', 'synonym-row' + (isOpposite ? ' opposite' : ''));
         row.appendChild(el('span', 'synonym-label', label));
         var tags = el('div', 'synonym-tags');
-        words.forEach(function (word) { tags.appendChild(el('span', 'synonym-tag', readable(word))); });
+        words.forEach(function (word) {
+          var tag = buildLookupTag('synonym-tag', word);
+          if (tag) tags.appendChild(tag);
+        });
         row.appendChild(tags);
         box.appendChild(row);
       }
@@ -711,7 +725,10 @@
         var row = el('div', 'related-group');
         row.appendChild(el('span', 'related-label', readable(group.label)));
         var tags = el('div', 'related-tags');
-        group.words.forEach(function (word) { tags.appendChild(el('span', 'related-tag', readable(word))); });
+        group.words.forEach(function (word) {
+          var tag = buildLookupTag('related-tag', word);
+          if (tag) tags.appendChild(tag);
+        });
         row.appendChild(tags);
         groups.appendChild(row);
       });
@@ -2040,6 +2057,11 @@
       else sendFollowup();
     } else if (action === 'followup-suggestion') {
       sendFollowup(target.dataset.question || '');
+    } else if (action === 'lookup-word') {
+      var word = String(target.dataset.word || '').trim();
+      if (!word) return;
+      dom.textInput.value = word;
+      startAnalysis(word);
     } else if (action === 'cancel') {
       cancelCurrent(true);
     } else if (action === 'toggle-annotations') {

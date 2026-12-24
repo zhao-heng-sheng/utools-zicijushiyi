@@ -287,8 +287,11 @@ kbd { display: inline-block; margin: 0 1px; padding: 0 5px; line-height: 1.55; f
 .synonym-row { display: flex; align-items: flex-start; gap: 9px; }
 .synonym-label { flex: none; width: 48px; padding-top: 2px; color: #7d897e; font-size: 12px; line-height: 1.8; }
 .synonym-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.synonym-tag { display: inline-block; padding: 1px 9px; border-radius: 7px; background: #f7f2e8; color: #586c61; font-family: var(--serif); font-size: 13px; line-height: 1.8; }
+.synonym-tag { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding: 1px 9px; border: 0; border-radius: 7px; background: #f7f2e8; color: #586c61; font-family: var(--serif); font-size: 13px; line-height: 1.8; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; -webkit-appearance: none; appearance: none; transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease; }
 .synonym-row.opposite .synonym-tag { background: #faf0e9; color: #876453; }
+.synonym-tag:hover { background: #f1e4d0; box-shadow: inset 0 0 0 1px #d9bfa1; }
+.synonym-row.opposite .synonym-tag:hover { background: #f5e1d3; box-shadow: inset 0 0 0 1px #dfb49d; }
+.synonym-tag:active, .related-tag:active { transform: translateY(1px); }
 .classical-extra { margin-top: 16px; padding-top: 13px; border-top: 1px dashed #e8dccb; }
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
@@ -586,7 +589,8 @@ dialog.modal::backdrop { background: rgba(33, 47, 42, 0.35); backdrop-filter: bl
 .related-group { display: flex; align-items: baseline; gap: 10px; }
 .related-label { flex: none; min-width: 86px; font-size: 12px; line-height: 1.7; color: #8a8f7f; white-space: nowrap; }
 .related-tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.related-tag { display: inline-block; max-width: 100%; padding: 1px 9px; border-radius: 7px; background: #f2f6f1; color: #33524a; font-family: var(--serif); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+.related-tag { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding: 1px 9px; border: 0; border-radius: 7px; background: #f2f6f1; color: #33524a; font-family: var(--serif); font-size: 13px; line-height: 1.8; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; -webkit-appearance: none; appearance: none; transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease; }
+.related-tag:hover { background: #e2ede4; box-shadow: inset 0 0 0 1px #b8d0c1; }
 
 /* v2：设置项变多后，弹窗头部和底部固定，中间内容区自己滚动 */
 dialog.modal[open] { display: flex; flex-direction: column; }
@@ -627,6 +631,10 @@ body.has-result .app-footer { margin-top: 16px; }
   body.has-result .headword { font-size: 42px; }
   .related-group { flex-direction: column; gap: 3px; }
   .related-label { min-width: 0; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .synonym-tag, .related-tag { transition: none; }
+  .synonym-tag:active, .related-tag:active { transform: none; }
 }
 
 /* v2.1：去掉顶栏后，输入区成为首屏主角；设置入口收进输入区操作栏 */
@@ -799,4 +807,3 @@ body.has-result .composer .settings-button, .composer .settings-button[hidden] {
 .source-tools .speech-btn { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; padding-right: 9px; }
 .source-tools .speech-btn svg { width: 13px; height: 13px; }
 @media (prefers-reduced-motion: reduce) { .speech-btn.is-speaking svg { animation: none; } }
-
