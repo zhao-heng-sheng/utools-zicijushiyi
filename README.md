@@ -2,7 +2,7 @@
 
 > 一张给中文的小书桌：字、词、成语先查公共词典，可展示近反义词、相关组词与英语。近反义词和相关组词现在是可以直接点的查询入口：点一个词，就自动查它的读音与释义。词典查得后仍可手动请 AI 补充用法，也能在右侧围绕当前释义继续追问；查不到的词、整句话和段落交给 AI 结合语境解释；生僻字上方自动标拼音，还可以朗读词条、原文与 AI 回答。
 
-当前版本 **2.5.0**。uTools 插件应用名称 **字词句释义**，公开仓库为 [zhao-heng-sheng/utools-zicijushiyi](https://github.com/zhao-heng-sheng/utools-zicijushiyi)；发行与市场上架状态以仓库 Release 和插件市场页面为准。
+当前版本 **2.5.0**，[GitHub Release v2.5.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.5.0) 已公开发布并标为最新。uTools 插件应用名称 **字词句释义**，公开仓库为 [zhao-heng-sheng/utools-zicijushiyi](https://github.com/zhao-heng-sheng/utools-zicijushiyi)；本版本未提交应用市场审核。
 
 ![v2.5 点击「踌躇满志」的近义词「怡然自得」后自动查到它的读音与释义（Edge mock 自动化截图，不是 uTools 真机）](tests/shots/28-tag-synonym-result.png)
 
@@ -10,7 +10,7 @@
 - **标签直查**：词典结果里的近义词、反义词和相关组词都改成可点击标签。点一下，标签词自动写回输入框，沿用正常查询流程查它自己的读音、释义和相关资料，不用再手动输入、点按钮。
 - **鼠标和键盘都能用**：标签是原生按钮，带指针、悬停/聚焦反馈和「查询『某词』的释义」无障碍名称；支持鼠标点击、触屏点击语义与 Enter/空格键盘激活。
 - **一次点击，一次新查询**：点标签等同于一次新查询，会先收起旧的朗读、AI 补充与追问会话；旧生成若仍在进行会先取消，迟到分片不能写回新结果。生成中、失败或空标签不创建无效按钮。
-- **回归覆盖**：离线仍为 **49 项**，Edge 无头流程从 36 增至 **39 项**，分别实测近义、反义、相关组词三类的重新查词。官方离线包 2.5.0 已生成，详见下方安装与验收说明。
+- **回归覆盖**：离线仍为 **49 项**，Edge 无头流程从 36 增至 **39 项**，分别实测近义、反义、相关组词三类的重新查词。官方离线包 2.5.0 已生成并公开发布，详见下方安装与验收说明。
 
 **v2.4 已保留**：词典词条「发音」、AI 回答与手动补充朗读、AI 回答原文「朗读原文」；Windows 优先在受限 preload 中调用系统 SAPI，其他平台在可用时使用 Web Speech；朗读按钮播放中变为「停止」，支持手动停止、自然结束复位、竞态隔离和失败提示；欢迎页吉祥物双耳按同一中轴对称重绘。
 
@@ -83,7 +83,7 @@
 **官方离线包（2.5.0）**：[artifacts/字词句释义-2.5.0.upxs](artifacts/字词句释义-2.5.0.upxs)，**807,852 字节**。由 uTools 开发者工具 2.7.0「构建离线安装包」于 **2026-12-24 17:42:22**（本机时间）从 `plugin/` 生成，构建弹窗回读版本号 **2.5.0**。SHA-256：
 `6B3078D56EE39B25296D8DED66A0AB875B56EC856E5F6C667342E34945C8F9B5`
 
-[GitHub Release v2.5.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.5.0) 附件使用 ASCII 文件名 `zicijushiyi-2.5.0.upxs`，与本地包字节、大小一致。官方工具生成的临时包与交付副本修改时间和 SHA-256 相同；另存为对话框已取消，未手改包。**2.5.0 包尚未在全新环境独立试装，也未覆盖当前开发版**；构建成功不等于实机安装验收。历史 2.4.0 及更早包和对应 Release 均保留，不替换、不重签；历史包不用于本次发布。
+[GitHub Release v2.5.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.5.0) 已公开发布并标为最新（非草稿、非预发布），标签指向提交 `995031b1dd8d97d2e5064afaa03de0a50b6a91fc`。附件使用 ASCII 文件名 `zicijushiyi-2.5.0.upxs`，官方 API 报告大小 807,852 字节、状态 `uploaded`，摘要为 `sha256:6b3078d56ee39b25296d8ded66a0ab875b56ec856e5f6c667342e34945c8f9b5`；从 Release 回下载的文件大小、SHA-256 与本地交付副本一致。官方工具生成的临时包与交付副本修改时间和 SHA-256 相同；另存为对话框已取消，未手改包。**2.5.0 包尚未在全新环境独立试装，也未覆盖当前开发版**；构建成功不等于实机安装验收。历史 2.4.0 及更早包和对应 Release 均保留，不替换、不重签；历史包不用于本次发布。
 
 **源码直接导入**：选 `plugin/plugin.json`，不是仓库根目录。`plugin/` 含 plugin.json、index.html、preload.js、app.js、styles.css、logo.png、core/ 和 vendor/。
 
