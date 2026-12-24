@@ -14,3 +14,8 @@ AGENTS.md
 TASK.md
 .DS_Store
 Thumbs.db
+# 仅保留公开发行包，不上传本地中间候选
+artifacts/字词句释义-2.0.0.upxs
+artifacts/字词句释义-2.1.0.upxs
+artifacts/字词句释义-2.2.0.upxs
+artifacts/字词句释义-2.3.0.upxs

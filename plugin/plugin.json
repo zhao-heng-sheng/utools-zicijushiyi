@@ -1,8 +1,8 @@
 {
   "pluginName": "字词句释义",
-  "description": "粘贴一段话自动读懂：字、词、成语优先查公共词典，未收录时由 AI 解读；生僻字上方标注拼音。",
+  "description": "粘贴一段话自动读懂：字、词、成语优先查公共词典，未收录时由 AI 解读；可展示英语、近反义词与相关组词，生僻字上方标注拼音，词典与 AI 内容可朗读，还能围绕当前释义进一步追问 AI。",
   "author": "zhao-heng-sheng",
-  "version": "1.0.0",
+  "version": "2.4.0",
   "main": "index.html",
   "logo": "logo.png",
   "preload": "preload.js",

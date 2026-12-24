@@ -1,9 +1,31 @@
-const { buildPassageMessages, buildLexicalMessages } = require('./prompts.js');
+const { buildPassageMessages, buildLexicalMessages, buildDictionaryExplainMessages, buildFollowUpMessages } = require('./prompts.js');
 const { createVisibleFilter, stripLeadingReasoning } = require('./visible-text.js');
 
 function buildAiOptions(text, classification, settings) {
   const s = settings || {};
-  const messages = classification.mode === 'lexical' ? buildLexicalMessages(classification.term || text) : buildPassageMessages(text);
+  const promptOptions = classification.mode === 'lexical'
+    ? { english: s.showEnglish !== false, synonyms: s.showSynonyms !== false, related: s.showRelated !== false }
+    : { english: s.showEnglish !== false };
+  const messages = classification.mode === 'lexical' ? buildLexicalMessages(classification.term || text, promptOptions) : buildPassageMessages(text, promptOptions);
+  const options = { messages };
+  if (s.model) options.model = s.model;
+  if (!s.deepThinking) options.reasoning_effort = 'none';
+  return options;
+}
+
+function buildDictionaryAiOptions(text, settings) {
+  const s = settings || {};
+  const messages = buildDictionaryExplainMessages(text, { english: s.showEnglish !== false, synonyms: s.showSynonyms !== false, related: s.showRelated !== false });
+  const options = { messages };
+  if (s.model) options.model = s.model;
+  if (!s.deepThinking) options.reasoning_effort = 'none';
+  return options;
+}
+
+function buildFollowUpOptions(payload, settings) {
+  const p = payload || {};
+  const s = settings || {};
+  const messages = buildFollowUpMessages(p.context || {}, p.history, p.question);
   const options = { messages };
   if (s.model) options.model = s.model;
   if (!s.deepThinking) options.reasoning_effort = 'none';
@@ -49,4 +71,4 @@ function describeAiError(err) {
   return 'AI 这次没有顺利回答，可以稍后再试一次。';
 }
 
-module.exports = { buildAiOptions, streamAi, describeAiError };
+module.exports = { buildAiOptions, buildDictionaryAiOptions, buildFollowUpOptions, streamAi, describeAiError };

@@ -9,6 +9,15 @@ function parseMoedict(data, query) {
   const rawTitle = String(data.title || query || '').trim();
   const title = convertT2CN(rawTitle);
   const readings = [];
+  const near = []; const opposite = [];
+  const collect = (raw, target) => {
+    for (const part of asArray(raw)) {
+      for (const token of String(part == null ? '' : part).split(/[，,、;；]/)) {
+        const w = cleanText(token, title);
+        if (w && !target.includes(w)) target.push(w);
+      }
+    }
+  };
   for (const h of data.heteronyms) {
     if (!h || !Array.isArray(h.definitions)) continue;
     const definitions = [];
@@ -22,11 +31,12 @@ function parseMoedict(data, query) {
       if (examples.length) item.examples = examples;
       if (quotes.length) item.quotes = quotes;
       definitions.push(item);
+      collect(d.synonyms, near); collect(d.antonyms, opposite);
     }
     if (definitions.length) readings.push({ pinyin: String(h.pinyin || '').trim(), zhuyin: String(h.bopomofo || '').trim(), definitions });
   }
   if (!readings.length) return null;
   const kind = Array.from(title).length === 1 && isHan(title) ? 'char' : 'word';
-  return { source: 'moedict', kind, title, originalTitle: rawTitle, pinyin: readings[0].pinyin, readings, url: 'https://www.moedict.tw/' + encodeURIComponent(rawTitle) };
+  return { source: 'moedict', kind, title, originalTitle: rawTitle, pinyin: readings[0].pinyin, readings, url: 'https://www.moedict.tw/' + encodeURIComponent(rawTitle), ...(near.length || opposite.length ? { synonyms: { near, opposite } } : {}) };
 }
 module.exports = { parseMoedict, convertCN2T };

@@ -18,6 +18,8 @@ entries['𠮷'] = parseZdic(raw('_zdic-𠮷.html'), '𠮷');
 entries['踌躇满志'] = parseZdic(raw('_zdic-踌躇满志.html'), '踌躇满志');
 entries['一败涂地'] = parseZdic(raw('_zdic-一败涂地.html'), '一败涂地');
 entries['生僻'] = parseZdic(raw('_zdic-生僻.html'), '生僻');
+entries['练习'] = parseZdic(raw('_zdic-练习.html'), '练习');
+entries['山'] = parseZdic(raw('_zdic-山.html'), '山');
 const moeFailure = parseMoedict(JSON.parse(raw('moe-一敗塗地.json')), '一败涂地');
 const passage = '暮色四合，檐角的铜铃被晚风轻轻摇响。老周的铺子里，砚台边搁着一枚龘字木雕，墙角那幅题着「𠮷光片羽」的旧匾早已褪色。他摩挲着温润的竹简，忽然觉得，日子就像檐下水洼里晃动的灯影，看似抓不住，却总能在不经意间照亮归途。';
 const passageAnnotation = fillRemotePinyin(buildAnnotation(passage), { '𠮷': 'jí' });
@@ -54,7 +56,41 @@ const fallbackAnswer = [
   '',
   '这个词带有**戏仿和玩梗**的味道，并非学术术语。具体含义要看它出现在哪儿；如果没有上下文，上面的拆解属于推测，而不是词典定论。'
 ].join('\n');
-const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, delay: 26 };
+const supplementAnswer = [
+  '## 补充用法',
+  '',
+  '动词，表示为了熟练而反复做某事。日常可以说「每天练习半小时口语」，也可以说「练习本上写满了字」。',
+  '',
+  '## 语境与搭配',
+  '',
+  '- **学习场景**：练习写字、练习发音、练习开车。',
+  '- **名词用法**：做练习、练习题、练习本。',
+  '',
+  '> 与「学习」相比，「练习」更强调反复动手实践。'
+].join('\n');
+const followupAnswers = [
+  [
+    '## 换个更直白的说法',
+    '',
+    '这里的「练习」就是**把一件事反复做，让动作越来越熟**。比如刚学写字时，一笔一画照着字帖写，就是在练习。',
+    '',
+    '> 重点不在一次做得多好，而在愿不愿意再做一遍。'
+  ].join('\n'),
+  [
+    '## 再举两个生活里的例子',
+    '',
+    '- **课堂上**：老师让大家练习新学的句型，先跟着读，再自己造句。',
+    '- **生活里**：周末去河边练习划船，一开始找不准方向，多试几次就稳了。',
+    '',
+    '这两个场景都强调：先从生疏开始，靠反复尝试慢慢变熟练。'
+  ].join('\n'),
+  [
+    '## 每天进步一点点',
+    '',
+    '把「练习」想成给能力浇水：今天读准一个音，明天写顺一个笔画，看起来很小，积累起来却会变成真正的熟练。'
+  ].join('\n')
+];
+const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, supplementAnswer, followupAnswers, delay: 26 };
 
 (async () => {
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--disable-features=msEdgeSidebarV2', '--hide-scrollbars'] });
@@ -65,17 +101,18 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-    await page.addInitScript(({ entries, passage, passageAnnotation, passageAnswer, fallbackAnswer }) => {
-      const settings = { aiEnabled: true, model: '', deepThinking: false, annotateAll: false };
+    await page.addInitScript(({ entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, supplementAnswer, followupAnswers }) => {
+      const settings = { aiEnabled: true, model: '', deepThinking: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true };
       const models = [{ id: 'deepseek-v3', label: 'DeepSeek V3' }, { id: 'qwen-max', label: '通义千问 Max' }];
-      let listener = null, enterListener = null, activeId = null;
-      const calls = { analyze: [], copy: [], opened: [], saved: [], lookups: [], cancelled: [] };
+      let listener = null, enterListener = null, activeId = null, followupId = null;
+      const calls = { analyze: [], explainWithAi: [], followUp: [], followupCancelled: [], copy: [], opened: [], saved: [], lookups: [], cancelled: [] };
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const emit = (event, id) => { if (activeId === id && listener) listener(Object.assign({}, event, { taskId: id })); };
+      const isActive = (id) => activeId === id || followupId === id;
+      const emit = (event, id) => { if (isActive(id) && listener) listener(Object.assign({}, event, { taskId: id })); };
       const status = (stage, label, id) => emit({ type: 'status', stage, label }, id);
-      const stream = async (id, answer) => { status('ai', 'AI 正在解读…', id); await wait(80); for (let i = 0; i < answer.length; i += 13) { if (activeId !== id) return false; emit({ type: 'delta', delta: answer.slice(i, i + 13) }, id); await wait(window.__mock.slow ? 500 : 14); } return activeId === id; };
+      const stream = async (id, answer) => { status('ai', 'AI 正在解读…', id); await wait(80); for (let i = 0; i < answer.length; i += 13) { if (!isActive(id)) return false; emit({ type: 'delta', delta: answer.slice(i, i + 13) }, id); await wait(window.__mock.slow ? 500 : (window.__mock.chunkDelay || 14)); } return isActive(id); };
       const annotationFor = (raw) => raw === passage ? passageAnnotation : { tokens: Array.from(raw).map((ch, index) => ({ text: ch, pinyin: '', isHan: /\p{Script=Han}/u.test(ch), rare: false, index })), hanCount: Array.from(raw).filter((ch) => /\p{Script=Han}/u.test(ch)).length, rareCount: 0, rareChars: [], needsRemote: [] };
-      window.__mock = { settings, calls, cancelPending: false };
+      window.__mock = { settings, calls, cancelPending: false, fireEnter(info) { if (enterListener) enterListener(info); } };
       window.zcj = {
         onEvent(cb) { listener = cb; }, onEnter(cb) { enterListener = cb; },
         async init() { return { settings: Object.assign({}, settings), models }; },
@@ -84,6 +121,15 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
         copyText(text) { calls.copy.push(text); return true; },
         openExternal(url) { calls.opened.push(url); return true; },
         cancel() { calls.cancelled.push(activeId); activeId = null; },
+        cancelFollowUp() { calls.followupCancelled.push(followupId); followupId = null; },
+        async followUp(payload, id) {
+          followupId = id;
+          calls.followUp.push({ id, context: payload.context, history: payload.history, question: payload.question, aiEnabled: settings.aiEnabled, model: settings.model, deepThinking: settings.deepThinking });
+          if (window.__mock.failFollowup) { window.__mock.failFollowup = false; await wait(40); throw new Error('follow-up network down'); }
+          const answer = followupAnswers[Math.min(calls.followUp.length - 1, followupAnswers.length - 1)];
+          if (!(await stream(id, answer))) return { kind: 'cancelled', taskId: id };
+          return { kind: 'followup', mode: 'followup', query: payload.context.query, question: payload.question, answer, model: settings.model || 'deepseek-v3', taskId: id };
+        },
         async analyze(raw, id) {
           activeId = id; calls.analyze.push({ raw, id });
           if (entries[raw]) { await wait(140); if (activeId !== id) return { kind: 'cancelled', taskId: id }; status('dictionary', '正在翻汉典与萌典…', id); await wait(100); const secondary = raw === '一败涂地' ? window.__mock.moeFailure : null; return { kind: 'dictionary', query: raw, classification: { mode: 'lexical', type: raw.length === 1 ? 'char' : 'lexical', label: raw.length === 1 ? '单字' : '字词', term: raw }, entry: entries[raw], secondary, statuses: { zdic: 'found', moedict: secondary ? 'found' : 'not-found' }, notice: '', taskId: id }; }
@@ -91,23 +137,72 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
           if (!settings.aiEnabled) { status('dictionary', '正在翻汉典与萌典…', id); await wait(180); return { kind: 'needs-ai', query: raw, fallbackReason: raw === passage ? 'passage' : 'miss', annotation, mode: raw === passage ? 'passage' : 'lexical', taskId: id }; }
           const answer = raw === passage ? passageAnswer : raw === '赛博孟德尔' ? fallbackAnswer : '## 一句话读懂\n\n这是模拟 AI 回答。';
           if (!(await stream(id, answer))) return { kind: 'cancelled', taskId: id };
-          return { kind: 'ai', query: raw, mode: raw === passage ? 'passage' : 'lexical', answer, model: 'deepseek-v3', fallbackReason: raw === '赛博孟德尔' ? 'miss' : 'passage', annotation, taskId: id };
+          return { kind: 'ai', query: raw, mode: raw === passage ? 'passage' : 'lexical', answer, model: settings.model || 'deepseek-v3', fallbackReason: raw === '赛博孟德尔' ? 'miss' : 'passage', annotation, taskId: id };
+        },
+        async explainWithAi(raw, id) {
+          activeId = id;
+          calls.explainWithAi.push({ raw, id, aiEnabled: settings.aiEnabled, model: settings.model, deepThinking: settings.deepThinking });
+          if (window.__mock.failSupplement) {
+            window.__mock.failSupplement = false;
+            await wait(40);
+            throw new Error('supplement network down');
+          }
+          const answer = raw === '练习' ? supplementAnswer : '## 补充用法\n\n这是模拟 AI 补充释义。';
+          if (!(await stream(id, answer))) return { kind: 'cancelled', taskId: id };
+          return { kind: 'ai', mode: 'lexical', supplement: true, purpose: 'dictionary-explanation', query: raw, answer, model: settings.model || 'deepseek-v3', taskId: id };
         }
       };
     }, Object.assign({}, mock, { moeFailure }));
     await page.addInitScript((moe) => { window.__moe = moe; }, moeFailure);
+    await page.goto(pathToFileURL(path.join(PLUGIN, 'index.html')).href);
+    // v2.4：用可控的语音队列替代系统 TTS，验收只断言调用与界面状态，不让自动化测试真的出声。
+    await page.addInitScript(() => {
+      const speech = {
+        spoken: [], cancelCount: 0, speaking: false, failSpeak: false,
+        voices: [
+          { name: 'Fake Remote CN', lang: 'zh-CN', localService: false },
+          { name: 'Microsoft Huihui Desktop', lang: 'zh-CN', localService: true },
+          { name: 'Fake English', lang: 'en-US', localService: true }
+        ],
+        finishLast() { const u = this.spoken[this.spoken.length - 1]; if (u && typeof u.onend === 'function') u.onend({ type: 'end', charIndex: u.text.length }); this.speaking = false; },
+        failLast(error) { const u = this.spoken[this.spoken.length - 1]; this.speaking = false; if (u && typeof u.onerror === 'function') u.onerror({ error: error || 'synthesis-failed' }); }
+      };
+      class FakeUtterance {
+        constructor(text) { this.text = text; this.lang = ''; this.voice = null; this.rate = 1; this.pitch = 1; this.volume = 1; this.onend = null; this.onerror = null; }
+      }
+      const synth = {
+        speak(utterance) { if (speech.failSpeak) { speech.failSpeak = false; throw new Error('speech-dispatcher unavailable'); } speech.speaking = true; speech.spoken.push(utterance); },
+        cancel() { speech.cancelCount += 1; speech.speaking = false; },
+        getVoices() { return speech.voices.slice(); }
+      };
+      speech.synth = synth; speech.Utterance = FakeUtterance;
+      window.__speech = speech;
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, writable: true, value: FakeUtterance });
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
+    });
     await page.goto(pathToFileURL(path.join(PLUGIN, 'index.html')).href);
     await page.waitForFunction(() => window.zcj && window.__mock);
     // Make secondary entry available without serializing twice.
     await page.evaluate((moe) => { window.__mock.moeFailure = moe; }, moeFailure);
     await page.waitForSelector('#analyzeBtn');
     await page.waitForTimeout(200);
-    assert.equal(await page.locator('h1').innerText(), '字词句释义');
     assert.equal(await page.title(), '字词句释义');
+    assert.equal(await page.locator('h1').count(), 0, '顶部品牌栏已移除，不应再有页面标题');
+    assert.equal(await page.locator('.topbar').count(), 0, '顶部品牌栏已移除');
+    assert.equal(await page.locator('.composer .composer-actions #settingsBtn').count(), 1, '设置按钮应放在输入区操作栏');
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '欢迎态应显示设置按钮');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), true, '还没有结果时不显示进一步问 AI 入口');
+    const initialHint = await page.locator('.enter-hint').innerText();
+    assert.ok(/Esc\s*清空/.test(initialHint), '欢迎页应提示 Esc 清空快捷键：' + initialHint);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput', '打开面板应自动聚焦输入框');
+    await page.locator('#textInput').evaluate((el) => el.blur());
+    assert.notEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput');
+    await page.evaluate(() => window.__mock.fireEnter({ type: 'text', code: 'e2e', payload: '', selected: false }));
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput', '再次进入插件（非选中文本）应重新聚焦输入框');
     assert.equal(await page.locator('.welcome-card').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, '欢迎页不应横向溢出');
     await page.screenshot({ path: path.join(SHOTS, '01-welcome.png') });
-    passed.push('欢迎页：品牌、初始状态、无横向溢出');
+    passed.push('欢迎页：无顶部品牌栏、初始状态、无横向溢出，打开与再次进入都自动聚焦输入框');
 
     // 粘贴整段：浏览器 paste 事件自动触发解读，不用再点按钮。
     await page.locator('#textInput').fill(passage);
@@ -143,7 +238,10 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.waitForSelector('#glossaryDialog[open] .glossary-entry');
     assert.ok((await page.locator('#glossaryBody').innerText()).includes('同“吉”'));
     assert.equal(await page.locator('#glossaryHeading ruby rt').innerText(), 'jí');
-    await page.locator('#glossaryClose').click();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#glossaryDialog').open);
+    assert.equal(await page.locator('#textInput').inputValue(), passage, 'Esc 关闭小笺时不应清空输入框');
+    assert.equal(await page.locator('article.ai-card[data-result-kind="ai"]').count(), 1, 'Esc 关闭小笺时不应清除当前结果');
     passed.push('字词小笺：点击稀有字 ruby 查询成功，𠮷 正确显示 jí 与释义');
 
     // 全文注音切换，立即重绘并保存设置。
@@ -164,8 +262,9 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.locator('#toast').filter({ hasText: 'AI 回答已复制' }).waitFor();
     passed.push('复制回答：传回完整 Markdown 原稿并提示成功');
 
-    // 词典词条：点击示例芯片直接解读。
-    await page.locator('.example-chip[data-example="踌躇满志"]').click();
+    // 词典词条：结果态示例芯片已收起，直接在输入框查词。
+    await page.locator('#textInput').fill('踌躇满志');
+    await page.locator('#analyzeBtn').click();
     await page.waitForSelector('article.entry-card[data-result-kind="dictionary"]');
     assert.equal(await page.evaluate(() => window.__mock.calls.analyze.length), 2);
     assert.equal(await page.locator('.entry-card .source-badge').first().innerText(), '汉典 · 词典');
@@ -173,16 +272,21 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     assert.deepEqual(headword, [['踌', 'chóu'], ['躇', 'chú'], ['满', 'mǎn'], ['志', 'zhì']]);
     const dictText = await page.locator('.entry-card').innerText();
     assert.ok(dictText.includes('成语详解') && dictText.includes('心满意足') && dictText.includes('近义词'));
-    assert.ok(!dictText.includes('AI ·') && dictText.includes('本次未调用 AI'));
+    assert.ok(!dictText.includes('AI ·') && !dictText.includes('AI 补充正文'), '词典命中不应自动生成 AI 卡');
+    assert.ok(dictText.includes('还想多懂一点？') && dictText.includes('让 AI 补充释义'), '词典卡底部应有手动补充 AI 的入口');
+    assert.equal(await page.locator('#supplementCard').count(), 0);
+    assert.equal(await page.evaluate(() => window.__mock.calls.explainWithAi.length), 0, '仅查词不应调用 AI');
     await page.screenshot({ path: path.join(SHOTS, '05-idiom.png') });
     await page.screenshot({ path: path.join(SHOTS, '05-idiom-full.png'), fullPage: true });
-    passed.push('成语查词：踌躇满志直接显示汉典拼音、成语详解、出处、近反义词，未调用 AI');
+    passed.push('成语查词：踌躇满志直接显示汉典拼音、成语详解、出处、近反义词，未自动调用 AI，底部提供手动 AI 补充入口');
 
     // 多音字 + 萌典折叠区。
-    await page.locator('.example-chip[data-example="龘"]').click();
-    await page.waitForSelector('article.entry-card .headword');
+    await page.locator('#textInput').fill('龘');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && h.querySelectorAll('ruby').length === 1 && h.querySelector('ruby').childNodes[0].textContent === '龘'; });
     await page.locator('#textInput').fill('一败涂地');
     await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const rs = document.querySelectorAll('article.entry-card .headword ruby'); return rs.length === 4 && Array.from(rs).map((e) => e.childNodes[0].textContent).join('') === '一败涂地'; });
     await page.waitForSelector('article.entry-card .other-dict');
     const entryText = await page.locator('article.entry-card').innerText();
     const idiomHead = await page.locator('article.entry-card .headword ruby').evaluateAll((els) => els.map((e) => e.childNodes[0].textContent).join(''));
@@ -195,7 +299,8 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     passed.push('双词典：一败涂地汉典主卡可展开萌典补充释义');
 
     // AI 兜底解释词典外新词。
-    await page.locator('.example-chip[data-example="赛博孟德尔"]').click();
+    await page.locator('#textInput').fill('赛博孟德尔');
+    await page.locator('#analyzeBtn').click();
     await page.waitForSelector('article.ai-card[data-result-kind="ai"]');
     const aiText = await page.locator('article.ai-card').innerText();
     assert.ok(aiText.includes('AI 释义 · 赛博孟德尔') && aiText.includes('汉典与萌典暂未收录'));
@@ -203,44 +308,348 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.screenshot({ path: path.join(SHOTS, '07-ai-fallback.png'), fullPage: true });
     passed.push('AI 兜底：词典外词语标注“暂未收录”，输出语境解释与不确定性提醒');
 
-    // 设置：关闭 AI 后段落走 needs-ai，不偷偷请求 AI；按钮可一键开启并重试。
+    // ===== v2：首屏见释义、汉典修复后的『练习』、三个展示开关与单字相关组词 ===== //
+    const analyzeCount = () => page.evaluate(() => window.__mock.calls.analyze.length);
+    await page.locator('#textInput').fill('练习');
+    const beforePractice = await analyzeCount();
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('article.entry-card[data-result-kind="dictionary"] .block-english');
+    assert.equal(await analyzeCount(), beforePractice + 1);
+    const practiceHead = await page.locator('article.entry-card .headword ruby').evaluateAll((els) => els.map((e) => e.childNodes[0].textContent).join(''));
+    assert.equal(practiceHead, '练习');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('has-result')), true);
+    const layout = await page.evaluate(() => {
+      const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right), width: Math.round(b.width), height: Math.round(b.height) }; };
+      return { viewport: innerHeight, viewportWidth: innerWidth, scrollY, composer: box('.composer'), topbar: box('.topbar'), settingsHidden: document.querySelector('#settingsBtn').hidden, followupVisible: !document.querySelector('#followupBtn').hidden, analyze: box('#analyzeBtn'), textarea: box('#textInput'), firstDef: box('article.entry-card .def-text'), firstBlock: box('article.entry-card .entry-sections .entry-block') };
+    });
+    assert.equal(layout.scrollY, 0, '搜索后应回到页面顶部');
+    assert.ok(layout.composer.height <= 72, '结果态输入区应收成单行，当前高度 ' + layout.composer.height);
+    assert.equal(layout.topbar, null, '顶部品牌栏已移除');
+    assert.equal(layout.settingsHidden, true, '搜索出结果后应隐藏设置按钮');
+    assert.equal(layout.followupVisible, true, '有释义结果后应显示进一步问 AI 入口');
+    assert.ok(layout.analyze.right <= layout.viewportWidth - 8, '解读按钮应留在视口内：' + JSON.stringify(layout));
+    assert.ok(layout.firstDef && layout.firstDef.top >= 0 && layout.firstDef.bottom <= layout.viewport, '首屏应直接露出释义：' + JSON.stringify(layout));
+    assert.ok(layout.firstDef.top < layout.viewport * 0.6, '释义不应被挤到首屏下半截才出现：' + JSON.stringify(layout));
+    const practiceText = await page.locator('article.entry-card').innerText();
+    // 词头是带注音的 ruby，innerText 会把拼音夹在字间（练liàn习xí），所以正文断言看释义文字。
+    assert.ok(practiceText.includes('词语释义') && practiceText.includes('为了获得熟练技巧而经常进行某种动作'), '应正常显示练习的词典释义：' + practiceText.slice(0, 600));
+    assert.ok(practiceText.includes('近义词') && practiceText.includes('学习') && practiceText.includes('操练'), '近反义词应展示');
+    assert.ok(practiceText.includes('英语') && practiceText.includes('to practice, exercise, drill'), '英语译文应展示');
+    assert.ok(practiceText.includes('相关组词') && practiceText.includes('「练」组词') && practiceText.includes('「习」组词') && practiceText.includes('练笔') && practiceText.includes('习惯'), '相关组词应展示');
+    assert.equal(await page.locator('article.entry-card .block-english .english-trans').count(), 1);
+    assert.deepEqual(await page.locator('article.entry-card .block-related .related-label').allInnerTexts(), ['「练」组词', '「习」组词']);
+    assert.equal(await page.locator('article.entry-card .block-related .related-tag').count(), 18);
+    assert.equal(await page.locator('article.entry-card .synonyms').count(), 1);
+    const practiceSectionOrder = await page.evaluate(() => Array.from(document.querySelector('article.entry-card .entry-sections').children).map((el) => el.className));
+    assert.ok(practiceSectionOrder.indexOf('synonyms') >= 0 && practiceSectionOrder.indexOf('synonyms') < practiceSectionOrder.indexOf('entry-block block-related') && practiceSectionOrder.indexOf('entry-block block-related') < practiceSectionOrder.indexOf('entry-block block-english'), '词典英语应统一排在近反义词和相关组词之后：' + JSON.stringify(practiceSectionOrder));
+    const defEnglish = await page.evaluate(() => ({ defs: Array.from(document.querySelectorAll('article.entry-card .def-item')).map((el) => el.innerText), senses: Array.from(document.querySelectorAll('article.entry-card .english-sense')).map((el) => el.innerText) }));
+    assert.equal(defEnglish.defs.some((t) => /practice|practise/i.test(t)), false, '逐义项英文不应留在释义行中：' + JSON.stringify(defEnglish.defs));
+    assert.ok(defEnglish.senses.some((t) => t.includes('practice;practise')), '逐义项英文对应应合并展示在末尾英语节：' + JSON.stringify(defEnglish.senses));
+    const dictionaryEntry = await page.evaluate(() => {
+      const card = document.querySelector('article.entry-card');
+      const box = card.querySelector('.dictionary-ai-entry');
+      const btn = box && box.querySelector('[data-action="explain-with-ai"]');
+      return { isLast: !!box && card.lastElementChild === box, afterSourceFoot: !!box && box.previousElementSibling.classList.contains('entry-source-foot'), label: btn && btn.textContent, enabled: !!btn && !btn.disabled };
+    });
+    assert.deepEqual(dictionaryEntry, { isLast: true, afterSourceFoot: true, label: '让 AI 补充释义', enabled: true }, '词典卡最底部应有可点击的手动 AI 补充入口');
+    await page.waitForTimeout(500); // 等卡片入场动效结束再截图，避免半透明帧
+    await page.screenshot({ path: path.join(SHOTS, '13-practice-top.png') });
+    await page.screenshot({ path: path.join(SHOTS, '14-practice-full.png'), fullPage: true });
+    passed.push('v2 首屏与汉典修复：无顶部品牌栏，搜索『练习』成功显示释义，输入区收成单行，设置位于输入区操作栏，首屏直接露出释义');
+    passed.push('v2 展示内容：练习同时显示近义词、英语译文与两个字的相关组词');
+
+    // ===== v2.1：公共词典命中后，结果底部可显式点击让 AI 补充释义 ===== //
+    const cta = page.locator('.dictionary-ai-entry [data-action="explain-with-ai"]');
+    const beforeSupplement = await page.evaluate(() => ({ analyze: window.__mock.calls.analyze.length, lookups: window.__mock.calls.lookups.length, explain: window.__mock.calls.explainWithAi.length }));
+    await cta.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOTS, '18-dictionary-ai-entry.png') });
+    await page.evaluate(() => { window.__mock.chunkDelay = 55; });
+    await cta.click();
+    await page.waitForSelector('#supplementCard');
+    const pendingSupplement = await page.evaluate(() => ({
+      cta: document.querySelector('.dictionary-ai-entry [data-action="explain-with-ai"]').textContent,
+      ctaDisabled: document.querySelector('.dictionary-ai-entry [data-action="explain-with-ai"]').disabled,
+      btnLabel: document.querySelector('#analyzeBtn .btn-label').textContent,
+      analyzeDisabled: document.querySelector('#analyzeBtn').disabled,
+      dictCards: document.querySelectorAll('article.entry-card').length,
+      hasCancel: !!document.querySelector('#supplementCard [data-action="cancel"]'),
+      state: document.querySelector('#supplementCard').dataset.state
+    }));
+    assert.deepEqual(pendingSupplement, { cta: 'AI 释义中…', ctaDisabled: true, btnLabel: '补充中…', analyzeDisabled: true, dictCards: 1, hasCancel: true, state: 'loading' }, '补充开始时应保留词典、禁用重复入口并显示停止按钮');
+    await page.waitForSelector('#supplementCard #supplementAiBody .stream-cursor');
+    assert.ok((await page.locator('#supplementAiBody').innerText()).length > 0, '补充回答应流式写入独立的 AI 卡');
+    await page.waitForSelector('#supplementCard[data-result-kind="ai-supplement"][data-state="done"]');
+    assert.equal(await page.locator('article.entry-card').count(), 1, 'AI 补充完成后原词典卡仍保留');
+    const resultOrder = await page.evaluate(() => Array.from(document.querySelector('#resultRoot').children).map((el) => ({ tag: el.tagName, kind: el.dataset.resultKind, id: el.id })));
+    assert.deepEqual(resultOrder, [{ tag: 'ARTICLE', kind: 'dictionary', id: '' }, { tag: 'ARTICLE', kind: 'ai-supplement', id: 'supplementCard' }], 'AI 补充应追加在词典卡下方');
+    const supplementText = await page.locator('#supplementCard').innerText();
+    assert.ok(supplementText.includes('AI · 补充释义') && supplementText.includes('AI 释义 · 练习') && supplementText.includes('公共词典已收录'), '补充卡应和词典卡明确区分：' + supplementText.slice(0, 400));
+    assert.ok(supplementText.includes('补充用法') && supplementText.includes('每天练习半小时口语') && supplementText.includes('语境与搭配'), '应显示流式收束后的完整 Markdown 补充回答');
+    assert.ok(supplementText.includes('模型 · deepseek-v3'), '补充卡应显示所用模型');
+    const practiceStillThere = await page.locator('article.entry-card').innerText();
+    assert.ok(practiceStillThere.includes('为了获得熟练技巧而经常进行某种动作') && practiceStillThere.includes('英语') && practiceStillThere.includes('相关组词'), '补充 AI 后词典释义和展示偏好都不应丢失');
+    assert.equal(await cta.innerText(), '重新请 AI 释义');
+    assert.equal(await cta.isEnabled(), true);
+    assert.equal(await page.locator('#analyzeBtn .btn-label').innerText(), '读懂它');
+    assert.equal(await page.locator('#analyzeBtn').isEnabled(), true);
+    const afterSupplement = await page.evaluate(() => ({ analyze: window.__mock.calls.analyze.length, lookups: window.__mock.calls.lookups.length, explain: window.__mock.calls.explainWithAi.slice() }));
+    assert.equal(afterSupplement.analyze, beforeSupplement.analyze, '点击补充 AI 不应重新发起查词');
+    assert.equal(afterSupplement.lookups, beforeSupplement.lookups, '点击补充 AI 不应重新查公共词典');
+    assert.equal(afterSupplement.explain.length, beforeSupplement.explain + 1);
+    assert.equal(afterSupplement.explain.at(-1).raw, '练习');
+    assert.equal(afterSupplement.explain.at(-1).aiEnabled, true);
+    await page.locator('#supplementCard [data-action="copy-supplement-ai"]').click();
+    const copiedSupplement = await page.evaluate(() => window.__mock.calls.copy.at(-1));
+    assert.ok(copiedSupplement.includes('## 补充用法') && copiedSupplement.includes('每天练习半小时口语'), '应可单独复制 AI 补充回答');
+    await page.locator('#toast').filter({ hasText: 'AI 回答已复制' }).waitFor();
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS, '19-dictionary-ai-supplement.png') });
+    await page.screenshot({ path: path.join(SHOTS, '19-dictionary-ai-supplement-full.png'), fullPage: true });
+    passed.push('v2.1 手动 AI 补充：词典底部的入口可点击，保留词典并追加独立 AI 卡，流式完成后可复制，不重新查词典');
+
+    // 补充流式过程中取消：只移除 AI 补充卡，恢复词典卡与底部入口，迟到分片不得回写。
+    await page.evaluate(() => { window.__mock.slow = true; });
+    const beforeSupplementCancel = await page.evaluate(() => window.__mock.calls.cancelled.length);
+    await cta.click();
+    await page.waitForSelector('#supplementCard #supplementAiBody .stream-cursor');
+    await page.locator('#supplementCard [data-action="cancel"]').click();
+    await page.waitForFunction(() => !document.querySelector('#supplementCard') && !!document.querySelector('article.entry-card'));
+    assert.equal(await page.locator('article.entry-card').count(), 1);
+    assert.equal(await cta.innerText(), '让 AI 补充释义');
+    assert.equal(await cta.isEnabled(), true);
+    assert.equal(await page.locator('#analyzeBtn .btn-label').innerText(), '读懂它');
+    assert.ok((await page.locator('#toast').innerText()).includes('已停止 AI 释义'));
+    assert.equal(await page.evaluate(() => window.__mock.calls.cancelled.length), beforeSupplementCancel + 1);
+    await page.waitForTimeout(650);
+    assert.equal(await page.locator('#supplementCard').count(), 0, '取消后的迟到分片不应重新生成补充卡');
+    assert.equal(await cta.innerText(), '让 AI 补充释义');
+    await page.evaluate(() => { window.__mock.slow = false; window.__mock.chunkDelay = 14; });
+    passed.push('v2.1 停止 AI 补充：保留词典卡，独立补充卡消失，入口和主按钮复位，迟到分片不会回写');
+
+    // 补充失败时可从错误卡重试；成功后入口状态同步恢复。
+    await page.evaluate(() => { window.__mock.failSupplement = true; });
+    await cta.click();
+    await page.waitForSelector('#supplementCard[data-result-kind="ai-supplement-error"]');
+    assert.equal(await page.locator('article.entry-card').count(), 1, '补充失败仍可查看词典释义');
+    const supplementError = await page.locator('#supplementCard').innerText();
+    assert.ok(supplementError.includes('AI 没能补充释义') && supplementError.includes('词典释义仍可查看'));
+    assert.equal(await page.locator('#supplementCard [data-action="open-settings"]').count(), 1);
+    assert.equal(await cta.innerText(), '再请 AI 释义');
+    await page.locator('#supplementCard [data-action="explain-with-ai"]').click();
+    await page.waitForSelector('#supplementCard[data-result-kind="ai-supplement"][data-state="done"]');
+    assert.equal(await cta.innerText(), '重新请 AI 释义');
+    assert.ok((await page.locator('#supplementCard').innerText()).includes('每天练习半小时口语'));
+    passed.push('v2.1 AI 补充失败：错误卡提供重试与检查设置，重试成功且词典始终保留');
+
+    // v2.3 设置按钮只在欢迎态出现：要修改展示项，先清空当前结果回到欢迎态。
+    await page.locator('#clearBtn').click();
+    await page.waitForSelector('.welcome-card');
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '清空回欢迎态后应重新显示设置按钮');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), true, '欢迎态不显示进一步问 AI');
+    assert.equal(await page.locator('#supplementCard').count(), 0, '清空后旧补充卡应清掉');
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    await page.waitForTimeout(250);
+
+    // 设置里关掉三项展示：保存后先回到欢迎态；再搜索时新结果只显示基础释义，复制文本同步隐藏。
+    await page.locator('#settingsBtn').click();
+    await page.waitForSelector('#settingsDialog[open]');
+    assert.equal(await page.locator('#settingSynonyms').isChecked(), true);
+    assert.equal(await page.locator('#settingEnglish').isChecked(), true);
+    assert.equal(await page.locator('#settingRelated').isChecked(), true);
+    await page.waitForTimeout(450); // 等设置弹窗入场动效结束
+    // 七个设置项变多后，弹窗头尾必须留在可见区域，中间内容区自己滚动。
+    const modal = await page.evaluate(() => {
+      const d = document.querySelector('#settingsDialog');
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const body = d.querySelector('.modal-body');
+      const b = box(body);
+      return { viewport: { width: innerWidth, height: innerHeight }, dialog: box(d), head: box(d.querySelector('.modal-head')), body: { ...b, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight, scrollTop: body.scrollTop }, foot: box(d.querySelector('.modal-foot')), save: box(d.querySelector('#settingsSave')), cancel: box(d.querySelector('#settingsCancel')) };
+    });
+    for (const [name, rect] of [['保存按钮', modal.save], ['取消按钮', modal.cancel], ['弹窗底部', modal.foot]]) {
+      assert.ok(rect.top >= modal.viewport.height * 0 && rect.bottom <= modal.viewport.height, name + '不应超出视口：' + JSON.stringify(modal));
+      assert.ok(rect.top >= modal.dialog.top - 1 && rect.bottom <= modal.dialog.bottom + 1, name + '应完整落在弹窗内：' + JSON.stringify(modal));
+    }
+    assert.ok(modal.head.bottom <= modal.body.top + 1 && modal.body.bottom <= modal.foot.top + 1, '头、可滚动内容区、底部应各占其位且不重叠：' + JSON.stringify(modal));
+    assert.ok(modal.body.clientHeight > 100, '设置内容区应保留可用的滚动高度：' + JSON.stringify(modal));
+    assert.ok(modal.body.scrollHeight > modal.body.clientHeight, '七个设置项在 1000×780 下应超出内容区并可滚动：' + JSON.stringify(modal));
+    await page.screenshot({ path: path.join(SHOTS, '15-settings-display.png') });
+    const scrolled = await page.evaluate(() => {
+      const d = document.querySelector('#settingsDialog');
+      const body = d.querySelector('.modal-body');
+      body.scrollTop = body.scrollHeight;
+      const r = body.getBoundingClientRect();
+      const note = d.querySelector('.privacy-note').getBoundingClientRect();
+      const all = d.querySelector('#settingAll').getBoundingClientRect();
+      const save = d.querySelector('#settingsSave').getBoundingClientRect();
+      return { scrollTop: body.scrollTop, maxScroll: body.scrollHeight - body.clientHeight, bodyTop: r.top, bodyBottom: r.bottom, noteTop: note.top, noteBottom: note.bottom, allTop: all.top, allBottom: all.bottom, saveTop: save.top, saveBottom: save.bottom };
+    });
+    assert.ok(scrolled.scrollTop > 0 && scrolled.scrollTop <= scrolled.maxScroll, '设置内容区应能滚到底部：' + JSON.stringify(scrolled));
+    assert.ok(scrolled.allTop >= scrolled.bodyTop - 1 && scrolled.allBottom <= scrolled.bodyBottom + 1, '滚到底部应看到「全文都加上拼音」：' + JSON.stringify(scrolled));
+    assert.ok(scrolled.noteTop >= scrolled.bodyTop - 1 && scrolled.noteBottom <= scrolled.bodyBottom + 1, '滚到底部应看到隐私说明：' + JSON.stringify(scrolled));
+    assert.ok(scrolled.saveTop >= scrolled.bodyBottom - 1 && scrolled.saveBottom <= 780, '滚动内容时保存按钮应仍固定在可见底部：' + JSON.stringify(scrolled));
+    await page.evaluate(() => { const body = document.querySelector('#settingsDialog .modal-body'); body.scrollTop = 0; });
+    await page.waitForTimeout(120);
+    assert.equal(await page.locator('#settingsSave').isVisible(), true, '回到内容顶部后保存按钮仍可见');
+    await page.locator('#settingSynonyms').uncheck();
+    await page.locator('#settingEnglish').uncheck();
+    await page.locator('#settingRelated').uncheck();
+    const beforeToggleSave = await analyzeCount();
+    await page.locator('#settingsSave').click();
+    await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
+    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: '', deepThinking: false, annotateAll: false, showSynonyms: false, showEnglish: false, showRelated: false });
+    assert.equal(await analyzeCount(), beforeToggleSave, '在欢迎态保存设置不应自行发起查询');
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '保存后仍处于欢迎态，设置按钮可见');
+    assert.equal(await page.locator('article.entry-card').count(), 0, '清空后旧结果不应重新出现');
+    await page.locator('#textInput').fill('练习');
+    const beforeMinimal = await analyzeCount();
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('article.entry-card[data-result-kind="dictionary"] .dictionary-ai-entry');
+    assert.equal(await analyzeCount(), beforeMinimal + 1);
+    assert.equal(await page.locator('#settingsBtn').evaluate((el) => el.hidden), true, '新结果出现后设置按钮应再次隐藏');
+    assert.equal(await page.locator('article.entry-card .block-english').count(), 0);
+    assert.equal(await page.locator('article.entry-card .block-related').count(), 0);
+    assert.equal(await page.locator('article.entry-card .synonyms').count(), 0);
+    const hiddenText = await page.locator('article.entry-card').innerText();
+    assert.ok(hiddenText.includes('词语释义') && hiddenText.includes('为了获得熟练技巧'), '基础释义不能被开关隐藏');
+    assert.ok(!hiddenText.includes('英语') && !hiddenText.includes('相关组词') && !hiddenText.includes('近义词'), '关闭后不应留下空标题或内容：' + hiddenText.slice(0, 400));
+    assert.equal(await page.locator('article.entry-card .def-text').first().isVisible(), true);
+    await page.locator('[data-action="copy-entry"]').click();
+    const copiedHidden = await page.evaluate(() => window.__mock.calls.copy.at(-1));
+    assert.ok(copiedHidden.includes('练习') && copiedHidden.includes('来源：汉典'));
+    assert.ok(!copiedHidden.includes('英语') && !copiedHidden.includes('相关组词') && !copiedHidden.includes('近义词'), '复制的纯文本应跟随开关');
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    await page.waitForTimeout(250); // 等 toast 淡出，截出干净的纯词典状态
+    await page.screenshot({ path: path.join(SHOTS, '16-practice-minimal.png'), fullPage: true });
+    passed.push('v2 展示开关（关）：回到欢迎态保存后，新查询只显示基础释义，三个附加块和复制文本中的对应内容都隐藏');
+
+    // 恢复三项展示：同样在欢迎态打开设置，保存后再查一次即可看到完整内容。
+    await page.locator('#clearBtn').click();
+    await page.waitForSelector('.welcome-card');
+    await page.locator('#settingsBtn').click();
+    await page.waitForSelector('#settingsDialog[open]');
+    assert.equal(await page.locator('#settingSynonyms').isChecked(), false);
+    await page.locator('#settingSynonyms').check();
+    await page.locator('#settingEnglish').check();
+    await page.locator('#settingRelated').check();
+    await page.locator('#settingsSave').click();
+    await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
+    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: '', deepThinking: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true });
+    await page.locator('#textInput').fill('练习');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('article.entry-card[data-result-kind="dictionary"] .block-english');
+    assert.equal(await page.locator('article.entry-card .block-english').count(), 1);
+    assert.equal(await page.locator('article.entry-card .block-related').count(), 1);
+    assert.equal(await page.locator('article.entry-card .synonyms').count(), 1);
+    assert.equal(await page.locator('article.entry-card .block-related .related-tag').count(), 18);
+    await page.locator('[data-action="copy-entry"]').click();
+    const copiedRestored = await page.evaluate(() => window.__mock.calls.copy.at(-1));
+    assert.ok(copiedRestored.includes('英语') && copiedRestored.includes('相关组词') && copiedRestored.includes('近义词'));
+    const restoredPlain = copiedRestored.indexOf('近义词'), restoredRelated = copiedRestored.indexOf('相关组词'), restoredEnglish = copiedRestored.indexOf('英语');
+    assert.ok(restoredPlain >= 0 && restoredPlain < restoredRelated && restoredRelated < restoredEnglish, '复制文本中英语也应排在近反义词和相关组词之后：\n' + copiedRestored);
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    passed.push('v2 展示开关（开）：重新勾选保存并查询后三块内容恢复，英语在复制文本中同样排最后');
+
+    // 单字『山』：展示汉典三组相关组词；没有英语数据的单字不硬造英语块。
+    await page.locator('#textInput').fill('山');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && h.querySelectorAll('ruby').length === 1 && h.querySelector('ruby').childNodes[0].textContent === '山'; });
+    await page.waitForSelector('article.entry-card .block-related');
+    assert.equal(await page.locator('#supplementCard').count(), 0, '查询新词时不应沿用上一个词的 AI 补充卡');
+    assert.equal(await page.locator('article.entry-card .block-english').count(), 0, '单字没有英语数据时不应出现英语块');
+    assert.equal(await page.locator('article.entry-card .synonyms').count(), 0, '单字没有近反义词数据时不应出现近反义词块');
+    assert.deepEqual(await page.locator('article.entry-card .block-related .related-label').allInnerTexts(), ['山开头', '山结尾', '山中间']);
+    const shanText = await page.locator('article.entry-card').innerText();
+    for (const w of ['山东', '火山', '火山口']) assert.ok(shanText.includes(w), '山的组词应包含 ' + w);
+    assert.equal(await page.locator('article.entry-card .block-related .related-group').count(), 3);
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS, '17-shan-related.png'), fullPage: true });
+    passed.push('v2 单字相关组词：『山』展示开头/结尾/中间三组；无英语和近反义词数据时不占位置');
+
+    // 设置：只在欢迎态打开；AI 自动兜底只管自动调用，关闭后模型和深度思考仍可调，并在新查询后用于手动补充。
+    await page.locator('#clearBtn').click();
+    await page.waitForSelector('.welcome-card');
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true);
     await page.locator('#settingsBtn').click();
     await page.waitForSelector('#settingsDialog[open]');
     assert.equal(await page.locator('#modelSelect option').count(), 3);
     assert.equal(await page.locator('#settingAi').isChecked(), true);
     await page.locator('#settingAi').uncheck();
-    assert.equal(await page.locator('#modelSelect').isDisabled(), true);
-    assert.equal(await page.locator('#settingDeep').isDisabled(), true);
-    await page.locator('#modelSelect').evaluate((el) => { el.disabled = false; el.value = 'qwen-max'; });
-    // 禁用状态仅由 UI 控制；恢复检查点以保存模型字段。
-    await page.locator('#settingAi').check();
+    assert.equal(await page.locator('#modelSelect').isEnabled(), true, '关闭自动兜底后模型仍应可调');
+    assert.equal(await page.locator('#settingDeep').isEnabled(), true, '关闭自动兜底后深度思考仍应可调');
+    assert.equal(await page.locator('#modelRow').getAttribute('aria-disabled'), 'false');
+    assert.equal(await page.locator('#deepRow').getAttribute('aria-disabled'), 'false');
     await page.locator('#modelSelect').selectOption('qwen-max');
     await page.locator('#settingDeep').check();
+    await page.evaluate(() => { const body = document.querySelector('#settingsDialog .modal-body'); body.scrollTop = 0; });
+    await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(SHOTS, '08-settings.png') });
     await page.locator('#settingsSave').click();
     await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
-    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: 'qwen-max', deepThinking: true, annotateAll: false });
+    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: false, model: 'qwen-max', deepThinking: true, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true });
     assert.ok((await page.locator('#toast').innerText()).includes('设置已保存'));
-    passed.push('设置弹窗：模型列表、依赖项禁用态、保存模型/深度思考/全文注音偏好');
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '保存设置回到欢迎态后设置入口可见');
+    assert.equal(await page.locator('article.entry-card').count(), 0, '保存设置本身不应触发查询');
+    passed.push('设置弹窗：模型与深度思考不再受自动兜底开关禁用，关闭兜底时仍可保存模型选择');
 
+    // 自动兜底关闭，只影响未收录时的自动调用；重新查词后词典底部仍可手动补充，并带着新模型设置。
+    await page.locator('#textInput').fill('山');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && h.querySelectorAll('ruby').length === 1 && h.querySelector('ruby').childNodes[0].textContent === '山'; });
+    assert.equal(await page.locator('#settingsBtn').evaluate((el) => el.hidden), true, '新查询出结果后设置按钮保持隐藏');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), false, '词典结果可进一步问 AI');
+    const beforeManualWhenAutoOff = await page.evaluate(() => window.__mock.calls.explainWithAi.length);
+    assert.equal(await page.locator('.dictionary-ai-entry [data-action="explain-with-ai"]').innerText(), '让 AI 补充释义');
+    await page.locator('.dictionary-ai-entry [data-action="explain-with-ai"]').click();
+    await page.waitForSelector('#supplementCard[data-result-kind="ai-supplement"][data-state="done"]');
+    const manualOffCall = await page.evaluate(() => ({ count: window.__mock.calls.explainWithAi.length, last: window.__mock.calls.explainWithAi.at(-1), settings: { aiEnabled: window.__mock.settings.aiEnabled, model: window.__mock.settings.model, deepThinking: window.__mock.settings.deepThinking } }));
+    assert.equal(manualOffCall.count, beforeManualWhenAutoOff + 1);
+    assert.equal(manualOffCall.last.raw, '山');
+    assert.deepEqual({ aiEnabled: manualOffCall.last.aiEnabled, model: manualOffCall.last.model, deepThinking: manualOffCall.last.deepThinking }, { aiEnabled: false, model: 'qwen-max', deepThinking: true }, '手动补充应沿用刚保存的模型/深度设置，且不被自动兜底关闭拦截');
+    assert.deepEqual(manualOffCall.settings, { aiEnabled: false, model: 'qwen-max', deepThinking: true }, '手动补充不应擅自把自动兜底开关改回开启');
+    const manualOffText = await page.locator('#supplementCard').innerText();
+    assert.ok(manualOffText.includes('AI 释义 · 山') && manualOffText.includes('模型 · qwen-max') && manualOffText.includes('这是模拟 AI 补充释义。'), '手动补充应显示为所选模型返回的独立答案：' + manualOffText.slice(0, 400));
+    assert.equal(await page.locator('article.entry-card .headword').innerText().then((s) => s.replace(/\s/g, '')), '山shān');
+    assert.equal(await page.locator('article.entry-card .block-related .related-group').count(), 3, '手动补充不应破坏原单字组词');
+    assert.equal(await page.locator('.dictionary-ai-entry [data-action="explain-with-ai"]').innerText(), '重新请 AI 释义');
+    passed.push('v2.1 关闭自动兜底仍可手动补充：词典底部点击照常调用 AI，沿用所选模型与深度思考，词典内容保留');
+
+    // 关闭自动兜底时，未收录词仍走 needs-ai，不偷偷请求 AI；一键开启后可重试。
+    // 先清空结果回欢迎态，再输入一个尚未查询的草稿并打开设置；Esc 只关闭弹窗，不丢草稿。
+    await page.locator('#clearBtn').click();
+    await page.waitForSelector('.welcome-card');
+    await page.locator('#textInput').fill('山');
     await page.locator('#settingsBtn').click();
-    await page.locator('#settingAi').uncheck();
-    await page.locator('#settingsSave').click();
+    await page.waitForSelector('#settingsDialog[open]');
+    assert.equal(await page.locator('#settingAi').isChecked(), false);
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
-    await page.locator('.example-chip[data-example="赛博孟德尔"]').click();
+    assert.equal(await page.locator('#textInput').inputValue(), '山', 'Esc 关闭设置时不应清空输入草稿');
+    assert.equal(await page.locator('.welcome-card').count(), 1, '仅关闭设置弹窗时仍停留在欢迎态');
+    assert.equal(await page.locator('article.entry-card').count(), 0);
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '关闭弹窗后欢迎态设置按钮可见');
+    await page.locator('#textInput').fill('赛博孟德尔');
+    await page.locator('#analyzeBtn').click();
     await page.waitForSelector('article.needs-card');
+    assert.equal(await page.locator('#supplementCard').count(), 0, '清空后的新查询不应残留补充卡');
+    assert.equal(await page.locator('.dictionary-ai-entry').count(), 0, '未收录词不应显示词典补充入口');
     const needs = await page.locator('article.needs-card').innerText();
     assert.ok(needs.includes('词典里没翻到，问问 AI 吧') && needs.includes('开启 AI 并解读'));
     await page.screenshot({ path: path.join(SHOTS, '09-needs-ai.png') });
     await page.locator('[data-action="enable-ai-retry"]').click();
     await page.waitForSelector('article.ai-card[data-result-kind="ai"]');
-    assert.equal(await page.evaluate(() => window.__mock.settings.aiEnabled), true);
-    passed.push('AI 关闭态：明确提示并保留一键开启重试，重试成功得到 AI 释义');
+    const afterEnableAi = await page.evaluate(() => ({ aiEnabled: window.__mock.settings.aiEnabled, model: window.__mock.settings.model, deepThinking: window.__mock.settings.deepThinking }));
+    assert.deepEqual(afterEnableAi, { aiEnabled: true, model: 'qwen-max', deepThinking: true }, '一键开启只打开自动兜底，应保留已选模型与深度设置');
+    assert.ok((await page.locator('article.ai-card .answer-model').innerText()).includes('qwen-max'));
+    passed.push('AI 关闭态：未收录词明确提示并保留一键开启重试，开启后沿用 qwen-max 得到 AI 释义');
 
     // 中文输入法组合期间按 Enter 不应误提交；Shift+Enter 保留换行。
     await page.locator('#clearBtn').click();
     assert.equal(await page.locator('#textInput').inputValue(), '');
     assert.equal(await page.locator('.welcome-card').count(), 1);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput', '清空复位后应重新聚焦输入框');
     const before = await page.evaluate(() => window.__mock.calls.analyze.length);
     await page.locator('#textInput').fill('银行');
     await page.locator('#textInput').dispatchEvent('keydown', { key: 'Enter', isComposing: true, keyCode: 229 });
@@ -283,6 +692,246 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.waitForSelector('article.ai-card[data-result-kind="ai"]');
     passed.push('异常：明确显示错误卡，修复后点击重试成功');
 
+    // Esc 快捷清空：无论焦点在输入框还是别处，都清掉输入与旧结果并聚焦输入框；输入法/修饰键/长按不误清，生成中则先停止。
+    await page.locator('#textInput').fill('练习');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('article.entry-card[data-result-kind="dictionary"]');
+    await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+    assert.notEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.welcome-card');
+    assert.deepEqual(await page.evaluate(() => ({
+      value: document.querySelector('#textInput').value,
+      activeId: document.activeElement && document.activeElement.id,
+      clearHidden: document.querySelector('#clearBtn').hidden,
+      analyzeDisabled: document.querySelector('#analyzeBtn').disabled,
+      charCount: document.querySelector('#charCount').textContent,
+      resultCards: document.querySelectorAll('#resultRoot article').length,
+      hasResult: document.body.classList.contains('has-result')
+    })), { value: '', activeId: 'textInput', clearHidden: true, analyzeDisabled: true, charCount: '0 / 3000', resultCards: 0, hasResult: false }, '焦点不在输入框时 Esc 也应清空并复位');
+    await page.locator('#textInput').fill('银行');
+    for (const init of [{ key: 'Escape', isComposing: true, keyCode: 229 }, { key: 'Escape', ctrlKey: true }, { key: 'Escape', shiftKey: true }, { key: 'Escape', repeat: true }]) {
+      await page.locator('#textInput').dispatchEvent('keydown', init);
+      await page.waitForTimeout(40);
+      assert.equal(await page.locator('#textInput').inputValue(), '银行', 'IME/修饰键/长按不应触发 Esc 清空：' + JSON.stringify(init));
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#textInput').inputValue(), '');
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput', '输入框有焦点时 Esc 清空后仍聚焦输入框');
+    const beforeEscCancel = await page.evaluate(() => window.__mock.calls.cancelled.length);
+    await page.evaluate(() => { window.__mock.slow = true; });
+    await page.locator('#textInput').fill(passage);
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('#streamingCard .stream-cursor');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.welcome-card');
+    assert.deepEqual(await page.evaluate(() => ({
+      value: document.querySelector('#textInput').value,
+      activeId: document.activeElement && document.activeElement.id,
+      cards: document.querySelectorAll('#resultRoot article').length,
+      cancelled: window.__mock.calls.cancelled.length,
+      busy: document.querySelector('#resultRoot').getAttribute('aria-busy'),
+      btnLabel: document.querySelector('#analyzeBtn .btn-label').textContent
+    })), { value: '', activeId: 'textInput', cards: 0, cancelled: beforeEscCancel + 1, busy: 'false', btnLabel: '读懂它' }, '流式生成中按 Esc 应取消任务并清空复位');
+    await page.waitForTimeout(650);
+    assert.equal(await page.locator('#resultRoot article').count(), 0, 'Esc 取消后的迟到流式分片不应重建卡片');
+    assert.equal(await page.locator('.welcome-card').count(), 1);
+    await page.evaluate(() => { window.__mock.slow = false; });
+    passed.push('Esc 快捷清空：输入框内外均清空并回焦，IME/修饰键/长按不误清，生成中取消且迟到分片不回写；弹窗打开时只关闭弹窗并保留内容');
+
+    // ===== v2.3：词典展示顺序、结果态入口切换、进一步问 AI 的多轮追问 ===== //
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '欢迎态设置按钮可见');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), true, '欢迎态不显示进一步问 AI');
+    await page.locator('#textInput').fill('练习');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('article.entry-card[data-result-kind="dictionary"] .block-english');
+    assert.equal(await page.locator('#settingsBtn').evaluate((el) => el.hidden), true, '搜索出结果后隐藏设置按钮');
+    assert.equal(await page.locator('#followupBtn').isVisible(), true, '有释义结果时显示进一步问 AI 入口');
+    assert.ok((await page.locator('#followupBtn').innerText()).includes('进一步问 AI'));
+    const laterOrder = await page.locator('article.entry-card .entry-sections > *').evaluateAll((els) => els.map((el) => el.className));
+    assert.ok(laterOrder.indexOf('synonyms') < laterOrder.indexOf('entry-block block-related') && laterOrder.indexOf('entry-block block-related') < laterOrder.indexOf('entry-block block-english'), '词典英语排在近反义词和相关组词之后：' + JSON.stringify(laterOrder));
+
+    await page.locator('#followupBtn').click();
+    await page.waitForFunction(() => { const p = document.querySelector('#followupPanel'); return p && !p.hidden; });
+    await page.waitForTimeout(420);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'followupInput', '打开追问抽屉应聚焦追问输入框');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), true, '抽屉打开时隐藏右侧入口');
+    assert.ok((await page.locator('#followupContextLabel').innerText()).includes('练习'), '追问面板应标明围绕当前词继续聊');
+    assert.equal(await page.locator('#followupMessages .followup-empty').count(), 1);
+    assert.equal(await page.locator('#followupMessages .followup-suggestion').count(), 3);
+    await page.screenshot({ path: path.join(SHOTS, '20-followup-open.png') });
+
+    // 空白问题不发请求；提示后仍可继续输入。
+    await page.locator('#followupInput').fill('   ');
+    assert.equal(await page.locator('#followupSend').isDisabled(), true, '只有空白时发送按钮禁用');
+    await page.locator('#followupInput').press('Enter');
+    await page.waitForFunction(() => document.querySelector('#toast').innerText.includes('先输入想继续问的问题'));
+    assert.equal(await page.evaluate(() => window.__mock.calls.followUp.length), 0, '空白追问不应调用 AI');
+    assert.equal(await page.locator('#followupMessages .followup-msg').count(), 0);
+
+    // 第一轮：点击建议问题，流式收束成一条完整回答；上下文为当前词典结果。
+    const firstQuestion = await page.locator('[data-action="followup-suggestion"]').first().getAttribute('data-question');
+    await page.locator('[data-action="followup-suggestion"]').first().click();
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 2 && last && last.dataset.status === 'streaming' && last.querySelector('.stream-cursor'); });
+    assert.equal(await page.locator('#followupSend').innerText(), '停止', '流式回答时发送按钮切换为停止');
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 2 && last && last.dataset.status === 'done'; });
+    const firstRound = await page.evaluate(() => ({ messages: Array.from(document.querySelectorAll('#followupMessages .followup-msg')).map((el) => ({ role: el.dataset.role, status: el.dataset.status, text: el.innerText })), call: window.__mock.calls.followUp.at(-1) }));
+    assert.deepEqual(firstRound.messages.map((m) => [m.role, m.status]), [['user', 'done'], ['assistant', 'done']]);
+    assert.equal(firstRound.messages[0].text.trim(), firstQuestion);
+    assert.ok(firstRound.messages[1].text.includes('AI · 继续讲解') && firstRound.messages[1].text.includes('qwen-max') && firstRound.messages[1].text.includes('换个更直白的说法') && firstRound.messages[1].text.includes('把一件事反复做'), '第一轮回答应展示模型、Markdown 标题与正文：' + firstRound.messages[1].text);
+    assert.equal(firstRound.call.question, firstQuestion);
+    assert.deepEqual(firstRound.call.history, [], '第一轮没有历史');
+    assert.equal(firstRound.call.context.kind, 'dictionary');
+    assert.equal(firstRound.call.context.label, '词典释义');
+    assert.equal(firstRound.call.context.query, '练习');
+    assert.ok(firstRound.call.context.dictionary.includes('为了获得熟练技巧而经常进行某种动作') && firstRound.call.context.dictionary.includes('相关组词') && firstRound.call.context.dictionary.includes('英语'), '追问上下文应携带当前完整词典释义');
+    assert.deepEqual({ aiEnabled: firstRound.call.aiEnabled, model: firstRound.call.model, deepThinking: firstRound.call.deepThinking }, { aiEnabled: true, model: 'qwen-max', deepThinking: true }, '追问应沿用设置中的模型与深度思考');
+    assert.equal(await page.locator('#followupInput').inputValue(), '', '发送后清空追问输入框');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), true, '已有对话时仍隐藏右侧入口');
+
+    // 第二轮：用 Enter 发送，自动带上第一轮完整问答作为历史。
+    const secondQuestion = '能再举一个学习场景的例子吗？';
+    await page.locator('#followupInput').fill(secondQuestion);
+    assert.equal(await page.locator('#followupCount').innerText(), Array.from(secondQuestion).length + ' / 1000');
+    assert.equal(await page.locator('#followupSend').isEnabled(), true);
+    await page.locator('#followupInput').press('Enter');
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 4 && last && last.dataset.status === 'done'; });
+    const secondRound = await page.evaluate(() => ({ last: document.querySelector('#followupMessages .followup-msg:last-child').innerText, call: window.__mock.calls.followUp.at(-1), cancelledBefore: window.__mock.calls.followupCancelled.length }));
+    assert.ok(secondRound.last.includes('再举两个生活里的例子') && secondRound.last.includes('课堂上') && secondRound.last.includes('练习划船'), '第二轮回答应正常完成：' + secondRound.last);
+    assert.equal(secondRound.call.question, secondQuestion);
+    assert.equal(secondRound.call.history.length, 2, '第二轮应携带第一轮的一问一答');
+    assert.deepEqual(secondRound.call.history[0], { role: 'user', content: firstQuestion });
+    assert.equal(secondRound.call.history[1].role, 'assistant');
+    assert.ok(secondRound.call.history[1].content.startsWith('## 换个更直白的说法') && secondRound.call.history[1].content.includes('把一件事反复做'), '历史中的回答应是完整正式答案：' + secondRound.call.history[1].content);
+    assert.equal(secondRound.cancelledBefore, 0, '正常追问不应触发取消');
+    await page.waitForTimeout(280);
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS, '21-followup-multiturn.png') });
+    passed.push('v2.3 追问抽屉：结果态隐藏设置、显示进一步问 AI；打开后聚焦输入框，建议问题触发首轮流式回答，第二轮 Enter 自动携带完整历史');
+
+    // 失败：保留已成功对话和错误说明，问题自动放回输入框，可直接重试。
+    const errorQuestion = '这次再换个角度解释可以吗？';
+    await page.locator('#followupInput').fill(errorQuestion);
+    await page.evaluate(() => { window.__mock.failFollowup = true; });
+    await page.locator('#followupInput').press('Enter');
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 6 && last && last.dataset.status === 'error'; });
+    const errored = await page.evaluate(() => ({ last: document.querySelector('#followupMessages .followup-msg:last-child').innerText, markup: document.querySelector('#followupMessages .followup-msg:last-child').textContent, input: document.querySelector('#followupInput').value, sendDisabled: document.querySelector('#followupSend').disabled, calls: window.__mock.calls.followUp.length }));
+    assert.ok(errored.last.includes('AI 追问时遇到了意外问题，可以再试一次。') && errored.markup.includes('follow-up network down'), '应显示可读错误和可展开的问题线索：' + errored.last);
+    assert.equal(errored.input, errorQuestion, '失败后应把原问题放回输入框');
+    assert.equal(errored.sendDisabled, false);
+    assert.equal(errored.calls, 3);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(SHOTS, '22-followup-error.png') });
+    await page.locator('#followupInput').press('Enter');
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 8 && last && last.dataset.status === 'done'; });
+    const retried = await page.evaluate(() => ({ last: document.querySelector('#followupMessages .followup-msg:last-child').innerText, input: document.querySelector('#followupInput').value, call: window.__mock.calls.followUp.at(-1), states: Array.from(document.querySelectorAll('#followupMessages .followup-msg')).map((el) => el.dataset.role + ':' + el.dataset.status) }));
+    assert.ok(retried.last.includes('每天进步一点点'), '重试成功后显示新的回答：' + retried.last);
+    assert.equal(retried.input, '');
+    assert.deepEqual(retried.states, ['user:done', 'assistant:done', 'user:done', 'assistant:done', 'user:done', 'assistant:error', 'user:done', 'assistant:done']);
+    assert.equal(retried.call.question, errorQuestion);
+    assert.equal(retried.call.history.length, 4, '重试只携带之前成功的两轮问答');
+    assert.equal(retried.call.history.some((m) => m.content.includes(errorQuestion)), false, '失败问答不应污染后续历史');
+    passed.push('v2.3 追问失败恢复：错误卡带问题线索并把原问题放回输入框，重试成功，失败轮不进入历史');
+
+    // 取消：停止按钮只取消当前追问；已回答内容保留，迟到分片不回写，下一问不携带被取消的残片。
+    const cancelQuestion = '把「练习」和「复习」对比一下，好吗？';
+    await page.evaluate(() => { window.__mock.slow = true; });
+    await page.locator('#followupInput').fill(cancelQuestion);
+    await page.locator('#followupInput').press('Enter');
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 10 && last && last.dataset.status === 'streaming' && last.querySelector('.stream-cursor'); });
+    assert.equal(await page.locator('#followupSendLabel').innerText(), '停止');
+    const mainCancelsBeforeFollowup = await page.evaluate(() => window.__mock.calls.cancelled.length);
+    await page.locator('#followupSend').click();
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 10 && last && last.dataset.status === 'cancelled'; });
+    const stopped = await page.evaluate(() => ({ text: document.querySelector('#followupMessages .followup-msg:last-child').innerText, label: document.querySelector('#followupSendLabel').textContent, sendDisabled: document.querySelector('#followupSend').disabled, cancels: window.__mock.calls.followupCancelled.slice(), calls: window.__mock.calls.followUp.length, mainCancels: window.__mock.calls.cancelled.length, mainCards: document.querySelectorAll('#resultRoot article').length }));
+    const cancelId = stopped.cancels.at(-1);
+    assert.ok(stopped.text.includes('已停止回答，可以重新提问。'), '应标记为已停止并保留已生成的内容：' + stopped.text);
+    assert.equal(stopped.label, '发送');
+    assert.equal(stopped.sendDisabled, true);
+    assert.equal(stopped.calls, 5);
+    assert.equal(typeof cancelId, 'number', '应调用独立的 cancelFollowUp 并携带追问任务 id');
+    assert.equal(stopped.mainCancels, mainCancelsBeforeFollowup, '停止追问不应取消主任务');
+    assert.equal(stopped.mainCards, 1, '停止追问不应移除主释义');
+    await page.waitForTimeout(650);
+    const afterLate = await page.evaluate(() => document.querySelector('#followupMessages .followup-msg:last-child').innerText);
+    assert.equal(afterLate, stopped.text, '取消后的迟到分片不应继续写入界面');
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS, '23-followup-cancelled.png') });
+    await page.evaluate(() => { window.__mock.slow = false; });
+    const cancelCall = await page.evaluate(() => window.__mock.calls.followUp[4]);
+    assert.equal(cancelCall.question, cancelQuestion);
+    assert.equal(cancelCall.history.length, 6, '取消轮应携带三场成功问答的历史');
+    assert.equal(cancelCall.history.filter((m) => m.role === 'user' && m.content === errorQuestion).length, 1, '失败轮不进入历史，重试成功的那一轮正常保留');
+    assert.equal(cancelCall.history.some((m) => m.content.includes('AI 追问时遇到了意外问题') || m.content.includes('follow-up network down')), false, '历史不应包含失败卡片的错误文本');
+
+    const afterCancelQuestion = '我明白了，最后帮我总结成一句话。';
+    await page.locator('#followupInput').fill(afterCancelQuestion);
+    await page.locator('#followupInput').press('Enter');
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 12 && last && last.dataset.status === 'done'; });
+    const afterCancelCall = await page.evaluate(() => ({ call: window.__mock.calls.followUp.at(-1), last: document.querySelector('#followupMessages .followup-msg:last-child').innerText }));
+    assert.equal(afterCancelCall.call.question, afterCancelQuestion);
+    assert.equal(afterCancelCall.call.history.length, 6, '取消轮不应进入下一问历史');
+    assert.equal(afterCancelCall.call.history.some((m) => m.content.includes(cancelQuestion)), false, '取消轮不应进入下一问历史');
+    assert.equal(afterCancelCall.call.history.filter((m) => m.role === 'user' && m.content === errorQuestion).length, 1, '历史只保留重试成功的那一轮问答');
+    assert.equal(afterCancelCall.call.history.length, 6, '失败尝试和取消轮都不占用历史轮次');
+    assert.ok(afterCancelCall.last.includes('每天进步一点点') && afterCancelCall.last.includes('AI · 继续讲解'));
+    passed.push('v2.3 追问取消与隔离：停止按钮只中止当前追问，保留已答内容和主释义；迟到分片不回写，失败轮与取消轮均不污染下一问历史');
+
+    // 关闭抽屉再打开，对话保留；Esc 先收抽屉并回焦主输入框，不丢当前词。
+    await page.locator('#followupClose').click();
+    await page.waitForFunction(() => document.querySelector('#followupPanel').hidden);
+    assert.equal(await page.locator('#followupBtn').isVisible(), true);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput', '关闭抽屉后焦点回到主输入框');
+    assert.equal(await page.locator('#textInput').inputValue(), '练习');
+    assert.equal(await page.locator('article.entry-card').count(), 1, '关闭抽屉不应清除释义');
+    await page.locator('#followupBtn').click();
+    await page.waitForFunction(() => !document.querySelector('#followupPanel').hidden);
+    assert.equal(await page.locator('#followupMessages .followup-msg').count(), 12, '重新打开抽屉应保留当前对话');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#followupPanel').hidden);
+    assert.equal(await page.locator('#textInput').inputValue(), '练习', 'Esc 收起追问抽屉时不应清空主输入框');
+    assert.equal(await page.locator('article.entry-card').count(), 1, 'Esc 收起追问抽屉时不应清除当前释义');
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'textInput', 'Esc 收起抽屉后焦点回到主输入框');
+    assert.equal(await page.locator('#followupBtn').isVisible(), true);
+
+    // 发起新搜索会结束旧话题：对话、输入草稿和抽屉状态都清空。
+    await page.locator('#textInput').fill('山');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && h.querySelectorAll('ruby').length === 1 && h.querySelector('ruby').childNodes[0].textContent === '山'; });
+    assert.equal(await page.locator('#followupPanel').evaluate((el) => el.hidden), true);
+    assert.equal(await page.locator('#followupMessages .followup-msg').count(), 0, '新搜索应清空上一话题的消息');
+    assert.equal(await page.evaluate(() => window.__mock.calls.followUp.length), 6, '新搜索本身不应自动请求追问');
+    await page.locator('#followupBtn').click();
+    await page.waitForFunction(() => !document.querySelector('#followupPanel').hidden);
+    assert.equal(await page.locator('#followupMessages .followup-empty').count(), 1, '新词打开抽屉应是新话题的空状态');
+    assert.ok((await page.locator('#followupContextLabel').innerText()).includes('山'));
+    await page.locator('#followupClose').click();
+    await page.waitForFunction(() => document.querySelector('#followupPanel').hidden);
+
+    // AI 回答同样可以继续追问：上下文换成 AI 问答而不是旧词典。
+    await page.locator('#textInput').fill('赛博孟德尔');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('article.ai-card[data-result-kind="ai"]');
+    assert.equal(await page.locator('#followupBtn').isVisible(), true, 'AI 回答后也显示进一步问 AI');
+    await page.locator('#followupBtn').click();
+    await page.waitForFunction(() => !document.querySelector('#followupPanel').hidden);
+    assert.equal(await page.locator('#followupMessages .followup-empty').count(), 1);
+    await page.locator('[data-action="followup-suggestion"]').first().click();
+    await page.waitForFunction(() => { const ms = document.querySelectorAll('#followupMessages .followup-msg'); const last = ms[ms.length - 1]; return ms.length === 2 && last && last.dataset.status === 'done'; });
+    const aiFollowup = await page.evaluate(() => window.__mock.calls.followUp.at(-1));
+    assert.equal(aiFollowup.context.kind, 'lexical');
+    assert.equal(aiFollowup.context.label, 'AI 释义');
+    assert.equal(aiFollowup.context.query, '赛博孟德尔');
+    assert.ok(aiFollowup.context.answer.includes('赛博孟德尔') && aiFollowup.context.answer.includes('并非学术术语'), 'AI 回答追问应携带当前完整回答');
+    assert.equal(Object.prototype.hasOwnProperty.call(aiFollowup.context, 'dictionary'), false, 'AI 回答上下文不应混入旧词典');
+    assert.deepEqual(aiFollowup.history, []);
+    await page.locator('#followupClose').click();
+    await page.waitForFunction(() => document.querySelector('#followupPanel').hidden);
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'));
+    passed.push('v2.3 新话题与 AI 上下文：关闭或 Esc 可收起抽屉且保留对话与释义，新搜索清空旧会话；AI 回答也能围绕自身内容继续追问');
+
     // 窄窗布局截图。
     await page.locator('#textInput').fill(passage);
     await page.locator('#analyzeBtn').click();
@@ -291,12 +940,263 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.waitForTimeout(250);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, '窄屏不应横向溢出');
     await page.screenshot({ path: path.join(SHOTS, '11-narrow.png') });
+    assert.equal(await page.locator('#settingsBtn').evaluate((el) => el.hidden), true, '窄屏结果态同样隐藏设置');
+    assert.equal(await page.locator('#followupBtn').isVisible(), true, '窄屏结果态可见进一步问 AI');
+    await page.locator('#followupBtn').click();
+    await page.waitForFunction(() => !document.querySelector('#followupPanel').hidden);
+    await page.waitForTimeout(420);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, '窄屏追问抽屉不应横向溢出');
+    const narrowDrawer = await page.evaluate(() => { const p = document.querySelector('#followupPanel').getBoundingClientRect(); const h = document.querySelector('.followup-head').getBoundingClientRect(); const c = document.querySelector('.followup-composer').getBoundingClientRect(); return { left: p.left, right: p.right, width: p.width, top: p.top, bottom: p.bottom, headTop: h.top, composerBottom: c.bottom, viewportWidth: innerWidth, viewportHeight: innerHeight }; });
+    assert.ok(narrowDrawer.left >= -1 && narrowDrawer.right <= narrowDrawer.viewportWidth + 1, '追问抽屉应完整留在窄视口内：' + JSON.stringify(narrowDrawer));
+    assert.ok(narrowDrawer.headTop >= narrowDrawer.top - 1 && narrowDrawer.composerBottom <= narrowDrawer.bottom + 1, '窄屏抽屉标题与输入区应可见：' + JSON.stringify(narrowDrawer));
+    await page.screenshot({ path: path.join(SHOTS, '24-followup-narrow.png') });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#followupPanel').hidden);
+    assert.equal(await page.locator('#textInput').inputValue(), passage, '窄屏 Esc 先收抽屉并保留主输入');
+    assert.equal(await page.locator('article.ai-card').count(), 1);
+    await page.locator('#clearBtn').click();
+    await page.waitForSelector('.welcome-card');
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true, '窄屏回到欢迎态后可见设置');
+    assert.equal(await page.locator('#followupBtn').evaluate((el) => el.hidden), true);
     await page.locator('#settingsBtn').click();
     await page.waitForSelector('#settingsDialog[open]');
+    await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(SHOTS, '12-narrow-settings.png') });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, '窄屏弹窗不应横向溢出');
     await page.keyboard.press('Escape');
-    passed.push('窄屏适配：520px 宽无横向溢出，设置弹窗可见');
+    await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
+    passed.push('窄屏适配：520px 宽无横向溢出，结果态可开合追问抽屉，欢迎态可见设置弹窗');
+
+    // ===== v2.4：发音（可控 SpeechSynthesis 假桩，不实际出声） =====
+    const speechPure = require(path.join(PLUGIN, 'app.js'));
+    await page.setViewportSize({ width: 1000, height: 780 });
+    await page.evaluate(() => { window.__mock.chunkDelay = 1; window.__mock.slow = false; });
+    await page.locator('#textInput').fill('练习');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const a = window.__mock.calls.analyze.at(-1); const h = document.querySelector('article.entry-card .headword'); return a && a.raw === '练习' && h && Array.from(h.querySelectorAll('ruby')).map((r) => r.childNodes[0].textContent).join('') === '练习'; });
+    const entrySpeak = page.locator('article.entry-card [data-action="speak"][data-speech-kind="entry"]');
+    assert.equal(await entrySpeak.count(), 1, '词典词条应有一个发音按钮');
+    assert.equal(await entrySpeak.innerText(), '发音');
+    assert.equal(await entrySpeak.getAttribute('aria-label'), '朗读「练习」');
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => window.__speech.spoken.length), 0, '查词不应自动发声');
+    await entrySpeak.click();
+    const firstSpeech = await page.evaluate(() => { const s = window.__speech; const u = s.spoken[s.spoken.length - 1]; const b = document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]'); return { count: s.spoken.length, cancels: s.cancelCount, text: u.text, lang: u.lang, voice: u.voice && u.voice.name, rate: u.rate, pitch: u.pitch, volume: u.volume, onend: typeof u.onend, onerror: typeof u.onerror, label: b.innerText.trim(), aria: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), active: b.classList.contains('is-speaking') }; });
+    assert.equal(firstSpeech.count, 1);
+    assert.equal(firstSpeech.text, '练习');
+    assert.equal(firstSpeech.lang, 'zh-CN');
+    assert.equal(firstSpeech.voice, 'Microsoft Huihui Desktop', '应优先本机同语种语音而非远端语音');
+    assert.deepEqual([firstSpeech.rate, firstSpeech.pitch, firstSpeech.volume], [1, 1, 1]);
+    assert.deepEqual([firstSpeech.onend, firstSpeech.onerror], ['function', 'function']);
+    assert.deepEqual([firstSpeech.label, firstSpeech.aria, firstSpeech.pressed, firstSpeech.active], ['停止', '停止朗读', 'true', true]);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(SHOTS, '25-pronunciation-playing.png') });
+    await page.evaluate(() => window.__speech.finishLast());
+    assert.deepEqual(await entrySpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.classList.contains('is-speaking')]), ['发音', '朗读「练习」', 'false', false], '朗读结束后应恢复待机态');
+    const beforeEntrySwitch = await page.evaluate(() => ({ cancels: window.__speech.cancelCount, count: window.__speech.spoken.length }));
+    await entrySpeak.click();
+    await entrySpeak.click();
+    const afterEntryStop = await page.evaluate(() => ({ cancels: window.__speech.cancelCount, count: window.__speech.spoken.length }));
+    assert.ok(afterEntryStop.cancels > beforeEntrySwitch.cancels, '再次点击应取消系统朗读');
+    assert.equal(afterEntryStop.count, beforeEntrySwitch.count + 1, '停止不应新建朗读');
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('#toast').evaluate((el) => el.classList.contains('is-visible')), false);
+    passed.push('词典发音：按钮语义、本机同语种语音、朗读/停止切换与结束复原');
+
+    // 切换词条要取消旧朗读；旧 utterance 的迟到 onend 不能结束新朗读。
+    await entrySpeak.click();
+    const beforeNewWord = await page.evaluate(() => { const s = window.__speech; window.__oldPracticeSpeech = s.spoken[s.spoken.length - 1]; return { cancels: s.cancelCount, count: s.spoken.length }; });
+    await page.locator('#textInput').fill('山');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && h.querySelector('ruby') && h.querySelector('ruby').childNodes[0].textContent === '山'; });
+    const afterNewWord = await page.evaluate(() => ({ cancels: window.__speech.cancelCount, count: window.__speech.spoken.length, active: document.querySelectorAll('#resultRoot .is-speaking').length }));
+    assert.ok(afterNewWord.cancels > beforeNewWord.cancels, '查新词应取消正在进行的旧朗读');
+    assert.equal(afterNewWord.count, beforeNewWord.count, '查词本身不应开始朗读');
+    assert.equal(afterNewWord.active, 0);
+    const mountainSpeak = page.locator('article.entry-card [data-action="speak"][data-speech-kind="entry"]');
+    await mountainSpeak.click();
+    assert.equal(await mountainSpeak.getAttribute('aria-pressed'), 'true');
+    assert.equal((await page.evaluate(() => window.__speech.spoken.at(-1).text)), '山');
+    await page.evaluate(() => { if (typeof window.__oldPracticeSpeech.onend === 'function') window.__oldPracticeSpeech.onend({ type: 'end' }); });
+    assert.equal(await mountainSpeak.getAttribute('aria-pressed'), 'true', '已取消旧朗读的迟到 onend 不应影响新词朗读');
+    await page.evaluate(() => window.__speech.finishLast());
+    assert.equal(await mountainSpeak.getAttribute('aria-pressed'), 'false');
+    passed.push('朗读隔离：换词即停旧朗读，旧 utterance 的迟到回调不影响当前词');
+
+    // AI 长回答：去掉 Markdown，按长度分句，只由最后一块结束整段朗读。
+    await page.locator('#textInput').fill('赛博孟德尔');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const t = document.querySelector('article.ai-card[data-result-kind="ai"] .ai-title'); return t && t.textContent.includes('赛博孟德尔'); });
+    const answerSpeak = page.locator('article.ai-card[data-result-kind="ai"] [data-speech-kind="answer"]');
+    const sourceSpeak = page.locator('article.ai-card[data-result-kind="ai"] [data-speech-kind="source"]');
+    assert.equal(await answerSpeak.count(), 1);
+    assert.equal(await sourceSpeak.count(), 1);
+    assert.deepEqual([await answerSpeak.innerText(), await answerSpeak.getAttribute('aria-label'), await sourceSpeak.innerText()], ['朗读', '朗读 AI 回答', '朗读原文']);
+    const beforeAnswer = await page.evaluate(() => window.__speech.spoken.length);
+    await answerSpeak.click();
+    const answerSpeech = await page.evaluate((start) => window.__speech.spoken.slice(start).map((u) => ({ text: u.text, length: Array.from(u.text).length, lang: u.lang, voice: u.voice && u.voice.name, rate: u.rate, pitch: u.pitch, volume: u.volume, hasEnd: typeof u.onend === 'function', hasError: typeof u.onerror === 'function' })), beforeAnswer);
+    const expectedAnswerSpeech = speechPure.speechTextFromMarkdown(fallbackAnswer);
+    assert.ok(answerSpeech.length > 1, '长回答应拆成多块朗读');
+    assert.equal(answerSpeech.map((u) => u.text).join('').replace(/\s+/g, ''), expectedAnswerSpeech.replace(/\s+/g, ''), '朗读正文应是去除 Markdown 后保留文字与标点的完整回答');
+    assert.ok(!answerSpeech.map((u) => u.text).join('').includes('**') && !answerSpeech.map((u) => u.text).join('').includes('##'));
+    answerSpeech.forEach((u, i) => {
+      assert.ok(u.length > 0 && u.length <= 160, '每块朗读应受长度限制：' + u.length);
+      assert.deepEqual([u.lang, u.voice, u.rate, u.pitch, u.volume], ['zh-CN', 'Microsoft Huihui Desktop', 1, 1, 1]);
+      assert.equal(u.hasError, true);
+      assert.equal(u.hasEnd, i === answerSpeech.length - 1, '仅最后一块负责还原按钮状态');
+    });
+    assert.deepEqual([await answerSpeak.innerText(), await answerSpeak.getAttribute('aria-pressed'), await sourceSpeak.getAttribute('aria-pressed')], ['停止', 'true', 'false']);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(SHOTS, '26-pronunciation-answer.png') });
+    const beforeSourceSwitch = await page.evaluate(() => ({ cancels: window.__speech.cancelCount, count: window.__speech.spoken.length }));
+    await sourceSpeak.click();
+    assert.deepEqual([await answerSpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]), await sourceSpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-pressed')])], [['朗读', '朗读 AI 回答', 'false'], ['停止', 'true']], '切换到朗读原文时回答按钮应复位');
+    const afterSourceSwitch = await page.evaluate(() => ({ cancels: window.__speech.cancelCount, count: window.__speech.spoken.length, text: window.__speech.spoken.at(-1).text }));
+    assert.ok(afterSourceSwitch.cancels > beforeSourceSwitch.cancels);
+    assert.equal(afterSourceSwitch.count, beforeSourceSwitch.count + 1);
+    assert.equal(afterSourceSwitch.text, '赛博孟德尔');
+    await page.evaluate((oldIndex) => { const u = window.__speech.spoken[oldIndex]; if (typeof u.onend === 'function') u.onend({ type: 'end' }); }, beforeSourceSwitch.count - 1);
+    assert.equal(await sourceSpeak.getAttribute('aria-pressed'), 'true', '旧回答的迟到 onend 不应结束正在读的原文');
+    assert.equal(await answerSpeak.getAttribute('aria-pressed'), 'false');
+    await sourceSpeak.click();
+    assert.equal(await sourceSpeak.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => window.__speech.spoken.length), afterSourceSwitch.count);
+    passed.push('AI 回答与原文发音：长回答剥离 Markdown 分句，末块收尾，回答/原文切换互不干扰');
+
+    // 纯英文内容选择英文语音。
+    await page.locator('#textInput').fill('Hello world.');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const t = document.querySelector('article.ai-card[data-result-kind="ai"] .ai-title'); return t && t.textContent.includes('Hello world.'); });
+    await sourceSpeak.click();
+    const englishSpeech = await page.evaluate(() => { const u = window.__speech.spoken.at(-1); return { text: u.text, lang: u.lang, voice: u.voice && u.voice.name }; });
+    assert.deepEqual(englishSpeech, { text: 'Hello world.', lang: 'en-US', voice: 'Fake English' });
+    await sourceSpeak.click();
+    assert.equal(await sourceSpeak.getAttribute('aria-pressed'), 'false');
+    passed.push('英文原文：使用 en-US 与本机英文语音，停顿标点不会被吞掉');
+
+    // 手动 AI 补充：完成后可朗读；切回词典发音时停止并复位补充卡。
+    await page.locator('#textInput').fill('练习');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const a = window.__mock.calls.analyze.at(-1); const h = document.querySelector('article.entry-card .headword'); return a && a.raw === '练习' && h && Array.from(h.querySelectorAll('ruby')).map((r) => r.childNodes[0].textContent).join('') === '练习'; });
+    await page.locator('.dictionary-ai-entry [data-action="explain-with-ai"]').click();
+    await page.waitForSelector('#supplementCard[data-state="done"]');
+    const supplementSpeak = page.locator('#supplementCard [data-action="speak"][data-speech-kind="supplement"]');
+    assert.equal(await supplementSpeak.count(), 1);
+    assert.deepEqual([await supplementSpeak.innerText(), await supplementSpeak.getAttribute('aria-label')], ['朗读', '朗读 AI 补充释义']);
+    const beforeSupplementSpeak = await page.evaluate(() => window.__speech.spoken.length);
+    await supplementSpeak.click();
+    const supplementSpeech = await page.evaluate((start) => window.__speech.spoken.slice(start).map((u) => ({ text: u.text, lang: u.lang, voice: u.voice && u.voice.name })), beforeSupplementSpeak);
+    assert.equal(supplementSpeech.map((u) => u.text).join('').replace(/\s+/g, ''), speechPure.speechTextFromMarkdown(supplementAnswer).replace(/\s+/g, ''));
+    assert.ok(supplementSpeech.every((u) => u.lang === 'zh-CN' && u.voice === 'Microsoft Huihui Desktop'));
+    assert.equal(await supplementSpeak.getAttribute('aria-pressed'), 'true');
+    const beforeSupplementSwitch = await page.evaluate(() => window.__speech.cancelCount);
+    await entrySpeak.click();
+    assert.deepEqual(await supplementSpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.classList.contains('is-speaking')]), ['朗读', '朗读 AI 补充释义', 'false', false], '切换朗读目标后补充卡按钮应复位');
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => window.__speech.spoken.at(-1).text), '练习');
+    assert.ok((await page.evaluate(() => window.__speech.cancelCount)) > beforeSupplementSwitch);
+    await entrySpeak.click();
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    passed.push('AI 补充朗读：使用补充正文的去 Markdown 文本，切回词典发音会停止补充并复位');
+
+    // 系统语音报错、speak 同步抛错、引擎取消事件、失败后恢复。
+    await entrySpeak.click();
+    await page.evaluate(() => window.__speech.failLast('synthesis-failed'));
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    let toastState = await page.evaluate(() => ({ visible: document.querySelector('#toast').classList.contains('is-visible'), text: document.querySelector('#toast').innerText }));
+    assert.equal(toastState.visible, true);
+    assert.ok(toastState.text.includes('语音暂时不可用，请检查系统语音设置后再试。'));
+    const beforeThrow = await page.evaluate(() => { window.__speech.failSpeak = true; return window.__speech.spoken.length; });
+    await entrySpeak.click();
+    toastState = await page.evaluate(() => ({ visible: document.querySelector('#toast').classList.contains('is-visible'), text: document.querySelector('#toast').innerText, count: window.__speech.spoken.length, fail: window.__speech.failSpeak }));
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false', 'speak 同步抛错后不应卡在播放态');
+    assert.deepEqual([toastState.count, toastState.fail, toastState.visible], [beforeThrow, false, true]);
+    assert.ok(toastState.text.includes('语音暂时不可用，请检查系统语音设置后再试。'));
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'), null, { timeout: 6000 });
+    await entrySpeak.click();
+    await page.evaluate(() => window.__speech.failLast('canceled'));
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('#toast').evaluate((el) => el.classList.contains('is-visible')), false, '主动取消的 canceled 事件不应显示错误提示');
+    await entrySpeak.click();
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'true', '一次朗读失败后仍可重新开始');
+    await page.evaluate(() => window.__speech.finishLast());
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    passed.push('语音容错：onerror 与同步抛错会复位并提示，canceled 不报错，失败后可重新朗读');
+
+    // 没有系统语音接口时静默降级：释义正常，不显示无效按钮、不抛异常。
+    const beforeUnsupported = await page.evaluate(() => ({ analyze: window.__mock.calls.analyze.length, spoken: window.__speech.spoken.length, cancels: window.__speech.cancelCount }));
+    await page.evaluate(() => { Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: undefined }); Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, writable: true, value: undefined }); });
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction((n) => window.__mock.calls.analyze.length > n && !!document.querySelector('article.entry-card .def-text'), beforeUnsupported.analyze);
+    assert.equal(await page.locator('#resultRoot [data-action="speak"]').count(), 0, '不支持语音时不渲染发音按钮');
+    const unsupportedState = await page.evaluate(() => ({ spoken: window.__speech.spoken.length, cancels: window.__speech.cancelCount }));
+    assert.deepEqual(unsupportedState, { spoken: beforeUnsupported.spoken, cancels: beforeUnsupported.cancels });
+    await page.evaluate(() => { Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: window.__speech.synth }); Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, writable: true, value: window.__speech.Utterance }); });
+    const beforeRestoredAnalyze = await page.evaluate(() => window.__mock.calls.analyze.length);
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction((n) => window.__mock.calls.analyze.length > n && !!document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]'), beforeRestoredAnalyze);
+    assert.equal(await entrySpeak.count(), 1, '语音能力恢复后重新渲染应带回发音按钮');
+    await entrySpeak.click();
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'true');
+    await page.evaluate(() => window.__speech.finishLast());
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false');
+    passed.push('无语音接口降级：释义正常且不显示无效发音按钮，能力恢复后自动回到可用状态');
+
+    // 真实 uTools 预览中 Web Speech 存在但不出声：Windows 上只要受限 preload 语音桥可用就优先系统 SAPI，仍复用同一套按钮与互斥。
+    const beforeNativeAnalyze = await page.evaluate(() => { window.__oldNativeCard = document.querySelector('article.entry-card'); return { analyze: window.__mock.calls.analyze.length, webSpoken: window.__speech.spoken.length }; });
+    await page.evaluate(() => {
+      window.__nativeSpeech = { calls: [], stops: 0 };
+      window.zcj.speakText = (text, lang) => {
+        const call = { text, lang, settle: null };
+        call.promise = new Promise((resolve) => { call.settle = resolve; });
+        window.__nativeSpeech.calls.push(call);
+        return call.promise;
+      };
+      window.zcj.stopSpeaking = () => {
+        window.__nativeSpeech.stops += 1;
+        window.__nativeSpeech.calls.slice().forEach((call) => { if (call.settle) { const resolve = call.settle; call.settle = null; resolve({ ok: true, cancelled: true }); } });
+      };
+    });
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction((n) => window.__mock.calls.analyze.length > n && document.querySelector('article.entry-card') && document.querySelector('article.entry-card') !== window.__oldNativeCard && !!document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]'), beforeNativeAnalyze.analyze);
+    assert.equal(await entrySpeak.count(), 1, '原生桥可用时应渲染发音按钮');
+    await entrySpeak.click();
+    await page.waitForFunction(() => window.__nativeSpeech.calls.length === 1);
+    let nativeState = await page.evaluate(() => ({ calls: window.__nativeSpeech.calls.map((c) => ({ text: c.text, lang: c.lang })), stops: window.__nativeSpeech.stops }));
+    assert.deepStrictEqual(nativeState, { calls: [{ text: '练习', lang: 'zh-CN' }], stops: 0 });
+    assert.equal(await page.evaluate(() => window.__speech.spoken.length), beforeNativeAnalyze.webSpoken, 'Web Speech 同时存在时也不得抢占 Windows 原生朗读');
+    assert.deepEqual(await entrySpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.classList.contains('is-speaking')]), ['停止', '停止朗读', 'true', true], '原生朗读期间也应显示停止态');
+    await page.screenshot({ path: path.join(SHOTS, '27-native-speech.png') });
+    await page.evaluate(() => { const c = window.__nativeSpeech.calls[0]; c.settle({ ok: true }); c.settle = null; });
+    await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false');
+    assert.equal(await page.evaluate(() => window.__nativeSpeech.stops), 0, '自然播放完成不应额外取消进程');
+    await entrySpeak.click();
+    await page.waitForFunction(() => window.__nativeSpeech.calls.length === 2 && document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'true');
+    await entrySpeak.click();
+    await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false');
+    assert.equal(await page.evaluate(() => window.__nativeSpeech.stops), 1, '再次点击停止应请求 preload 结束进程');
+    assert.equal(await page.locator('#toast').evaluate((el) => el.classList.contains('is-visible')), false, '主动停止原生朗读不应报错');
+    await entrySpeak.click();
+    await page.waitForFunction(() => window.__nativeSpeech.calls.length === 3 && document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'true');
+    await page.evaluate(() => { const c = window.__nativeSpeech.calls[2]; c.settle({ ok: false, code: 'voice-failed' }); c.settle = null; });
+    await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false' && document.querySelector('#toast').classList.contains('is-visible'));
+    assert.ok((await page.locator('#toast').innerText()).includes('语音暂时不可用，请检查系统语音设置后再试。'));
+    assert.equal(await page.evaluate(() => window.__nativeSpeech.stops), 2, '原生语音失败后清理会话但不再重复停止');
+    await page.waitForFunction(() => !document.querySelector('#toast').classList.contains('is-visible'), null, { timeout: 6000 });
+    await entrySpeak.click();
+    await page.waitForFunction(() => window.__nativeSpeech.calls.length === 4 && document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'true');
+    const beforeNativeSwitch = await page.evaluate(() => { window.__oldNativeCard2 = document.querySelector('article.entry-card'); return window.__mock.calls.analyze.length; });
+    await page.locator('#textInput').fill('山');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction((n) => window.__mock.calls.analyze.length > n && document.querySelector('article.entry-card') && document.querySelector('article.entry-card') !== window.__oldNativeCard2 && document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-label') === '朗读「山」', beforeNativeSwitch);
+    assert.equal(await page.evaluate(() => window.__nativeSpeech.stops), 3, '换词时应停止上一段原生朗读');
+    assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false', '旧朗读的完成回调不能把新词按钮留在停止态');
+    await entrySpeak.click();
+    await page.waitForFunction(() => window.__nativeSpeech.calls.length === 5);
+    assert.deepStrictEqual(await page.evaluate(() => ({ text: window.__nativeSpeech.calls[4].text, lang: window.__nativeSpeech.calls[4].lang })), { text: '山', lang: 'zh-CN' });
+    await page.evaluate(() => { const c = window.__nativeSpeech.calls[4]; c.settle({ ok: true }); c.settle = null; });
+    await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false');
+    passed.push('Windows 原生语音优先：Web Speech 同时存在仍走系统 SAPI，自然结束、主动停止、失败提示与换词互斥均正确');
 
     assert.deepEqual(errors, [], '页面不应出现未捕获异常或 console.error');
     fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify({ ok: true, checks: passed, errors }, null, 2));

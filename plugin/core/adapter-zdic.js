@@ -39,7 +39,7 @@ function mergeReadings(readings) {
   for (const item of readings) {
     if (!item || (!item.pinyin && (!item.definitions || !item.definitions.length))) continue;
     const found = out.find((x) => x.pinyin && x.pinyin === item.pinyin);
-    if (found) { found.definitions.push(...(item.definitions || [])); if (!found.examples.length && item.examples) found.examples = item.examples; }
+    if (found) { found.definitions.push(...(item.definitions || [])); if (!(found.examples && found.examples.length) && item.examples && item.examples.length) found.examples = item.examples; }
     else out.push({ pinyin: item.pinyin || '', definitions: item.definitions || [], ...(item.examples && item.examples.length ? { examples: item.examples } : {}) });
   }
   return out;
@@ -108,6 +108,63 @@ function parseSynonyms(body) {
   }
   return { near, opposite };
 }
+function parseEnglishTrans(sectionHtml) {
+  if (!sectionHtml) return '';
+  const re = /<div\b[^>]*class="[^"]*\bword-trans__row\b[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+  const texts = [];
+  for (const m of String(sectionHtml).matchAll(re)) {
+    const row = m[1];
+    const lang = readHtml(row, 'word-trans__lang');
+    if (!/^英语$/.test(lang) && !/^english$/i.test(lang)) continue;
+    const text = readHtml(row, 'word-trans__text');
+    if (text && !texts.includes(text)) texts.push(text);
+  }
+  return texts.join('; ');
+}
+function parseRelatedWords(html) {
+  const related = [];
+  const page = String(html || '');
+  const zuci = section(page, 'zuci');
+  if (zuci) {
+    const labels = {};
+    const btnRe = /<button\b[^>]*\bdata-zc-tab="([^"]+)"[^>]*>([\s\S]*?)<\/button>/gi;
+    for (const m of zuci.matchAll(btnRe)) { const label = stripHtml(m[2]); if (label) labels[m[1]] = label; }
+    const panelRe = /<div\b[^>]*\bdata-zc-panel="([^"]+)"[^>]*>/gi;
+    const marks = Array.from(zuci.matchAll(panelRe));
+    marks.forEach((m, i) => {
+      const key = m[1];
+      const chunk = zuci.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : zuci.length);
+      const words = [];
+      const aRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+      for (const a of chunk.matchAll(aRe)) {
+        if (!/class="(?:[^"]*\s)?zc(?:\s[^"]*)?"/.test(a[1] || '')) continue;
+        let w = stripHtml(a[2]);
+        if (!w) { const tm = (a[1] || '').match(/title="([^"]*)"/); if (tm) w = decodeEntities(tm[1]).trim(); }
+        if (w && !words.includes(w)) words.push(w);
+      }
+      if (words.length) related.push({ label: labels[key] || key, words });
+    });
+  }
+  const xgzc = section(page, 'xgzc');
+  if (xgzc) {
+    const groupRe = /<div\b[^>]*class="[^"]*\bxgzc-group\b[^"]*"[^>]*>/gi;
+    const marks = Array.from(xgzc.matchAll(groupRe));
+    marks.forEach((m, i) => {
+      const chunk = xgzc.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : xgzc.length);
+      const label = leaf(chunk, 'xgzc-title', 'h3') || leaf(chunk, 'xgzc-title');
+      const words = [];
+      const aRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+      for (const a of chunk.matchAll(aRe)) {
+        if (/\bxgzc-more\b/.test(a[1] || '')) continue;
+        let w = stripHtml(a[2]);
+        if (!w) { const tm = (a[1] || '').match(/title="([^"]*)"/); if (tm) w = decodeEntities(tm[1]).trim(); }
+        if (w && !words.includes(w)) words.push(w);
+      }
+      if (label && words.length) related.push({ label, words });
+    });
+  }
+  return related;
+}
 function parseZdic(html, query) {
   if (typeof html !== 'string' || !html) return null;
   const term = String(query || '').trim();
@@ -131,7 +188,9 @@ function parseZdic(html, query) {
     }
     const merged = mergeReadings(readings);
     if (!merged.length) return null;
-    return { source: 'zdic', kind: 'char', title: term, pinyin: merged[0].pinyin || topPinyin, zhuyin, readings: merged, url: zdicUrl(term) };
+    const english = parseEnglishTrans(section(html, 'trans'));
+    const related = parseRelatedWords(html);
+    return { source: 'zdic', kind: 'char', title: term, pinyin: merged[0].pinyin || topPinyin, zhuyin, readings: merged, url: zdicUrl(term), ...(english ? { english } : {}), ...(related.length ? { related } : {}) };
   }
   const xxjsBody = section(html, 'xxjs');
   const cyBody = section(html, 'cy');
@@ -147,6 +206,8 @@ function parseZdic(html, query) {
   const chipRe = /<span\b[^>]*class="[^"]*\bword-attr-chip\b[^"]*"[^>]*>([\s\S]*?)<\/span>/gi;
   for (const m of String(html).matchAll(chipRe)) { const t = stripHtml(m[1]); if (t && !chips.includes(t)) chips.push(t); }
   const kind = chips.includes('成语') || idiom.some((x) => x.label === '解释') ? 'idiom' : 'word';
-  return { source: 'zdic', kind, title: term, pinyin: modern[0] && modern[0].pinyin || topPinyin || classical[0] && classical[0].pinyin || '', zhuyin, readings: modern, classical: modern.length ? [] : classical, classicalExtra: modern.length ? classical : [], idiom, synonyms, kinds: chips, url: zdicUrl(term) };
+  const english = parseEnglishTrans(section(html, 'trans'));
+  const related = parseRelatedWords(html);
+  return { source: 'zdic', kind, title: term, pinyin: modern[0] && modern[0].pinyin || topPinyin || classical[0] && classical[0].pinyin || '', zhuyin, readings: modern, classical: modern.length ? [] : classical, classicalExtra: modern.length ? classical : [], idiom, synonyms, kinds: chips, url: zdicUrl(term), ...(english ? { english } : {}), ...(related.length ? { related } : {}) };
 }
 module.exports = { zdicUrl, parseZdic, stripHtml, decodeEntities, section, splitBlocks };

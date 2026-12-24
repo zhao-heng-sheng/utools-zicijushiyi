@@ -10,33 +10,14 @@
 </head>
 <body>
   <div class="app">
-    <header class="topbar">
-      <div class="brand" aria-label="字词句释义">
-        <img class="brand-logo" src="logo.png" width="48" height="48" alt="">
-        <div class="brand-text">
-          <h1>字词句释义</h1>
-          <p>把不懂的，读明白。</p>
-        </div>
-      </div>
-      <div class="top-actions">
-        <div class="mode-pill" title="字词先查汉典、萌典；未收录时交给 AI；整句与段落由 AI 结合语境解释。">
-          <span class="mode-dot"></span>词典优先，AI 兜底
-        </div>
-        <button class="settings-button" id="settingsBtn" type="button" aria-label="打开释义设置">
-          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 4.7v-2.6l-2.1-.6a6.4 6.4 0 0 0-.7-1.6l1.1-1.9-1.8-1.8-1.9 1.1a6.4 6.4 0 0 0-1.7-.7L12.6 3h-2.6l-.6 2.1a6.4 6.4 0 0 0-1.6.7L5.9 4.7 4.1 6.5 5.2 8.4a6.4 6.4 0 0 0-.7 1.7l-2.1.6v2.6l2.1.6c.2.6.4 1.1.7 1.6l-1.1 1.9 1.8 1.8 1.9-1.1c.5.3 1 .5 1.6.7l.6 2.1h2.6l.6-2.1a6.4 6.4 0 0 0 1.7-.7l1.9 1.1 1.8-1.8-1.1-1.9c.3-.5.5-1 .7-1.6l2.1-.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-          <span>设置</span>
-        </button>
-      </div>
-    </header>
-
     <main class="main">
       <section class="composer" aria-label="输入想解读的文字">
         <div class="composer-head">
           <label class="prompt-label" for="textInput"><span class="prompt-spark">✦</span> 想读懂什么？</label>
-          <span class="enter-hint"><kbd>Enter</kbd> 解读 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+          <span class="enter-hint"><kbd>Enter</kbd> 解读 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行 · <kbd>Esc</kbd> 清空</span>
         </div>
         <div class="input-wrap">
-          <textarea id="textInput" maxlength="3000" rows="3" spellcheck="false" autocomplete="off" aria-describedby="charCount" placeholder="输入一个字、一个词、一个成语，或粘贴一段话…"></textarea>
+          <textarea id="textInput" maxlength="3000" rows="3" spellcheck="false" autocomplete="off" autofocus aria-describedby="charCount" placeholder="输入一个字、一个词、一个成语，或粘贴一段话…"></textarea>
           <button id="clearBtn" class="clear-input" type="button" aria-label="清空输入" hidden>×</button>
         </div>
         <div class="composer-foot">
@@ -49,6 +30,10 @@
           </div>
           <div class="composer-actions">
             <span id="charCount" class="char-count">0 / 3000</span>
+            <button class="settings-button" id="settingsBtn" type="button" aria-label="打开释义设置" title="释义设置">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 4.7v-2.6l-2.1-.6a6.4 6.4 0 0 0-.7-1.6l1.1-1.9-1.8-1.8-1.9 1.1a6.4 6.4 0 0 0-1.7-.7L12.6 3h-2.6l-.6 2.1a6.4 6.4 0 0 0-1.6.7L5.9 4.7 4.1 6.5 5.2 8.4a6.4 6.4 0 0 0-.7 1.7l-2.1.6v2.6l2.1.6c.2.6.4 1.1.7 1.6l-1.1 1.9 1.8 1.8 1.9-1.1c.5.3 1 .5 1.6.7l.6 2.1h2.6l.6-2.1a6.4 6.4 0 0 0 1.7-.7l1.9 1.1 1.8-1.8-1.1-1.9c.3-.5.5-1 .7-1.6l2.1-.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+              <span>设置</span>
+            </button>
             <button id="analyzeBtn" class="primary-btn analyze-btn" type="button" disabled>
               <span class="btn-label">读懂它</span>
               <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -68,6 +53,32 @@
     </footer>
   </div>
 
+  <!-- v2.3：进一步问 AI · 右侧追问抽屉 -->
+  <button id="followupBtn" class="followup-tab" type="button" data-action="open-followup" aria-controls="followupPanel" aria-expanded="false" title="围绕当前释义继续问 AI" hidden>
+    <span class="followup-tab-spark" aria-hidden="true">✦</span><span>进一步问 AI</span>
+  </button>
+  <div id="followupBackdrop" class="followup-backdrop" hidden></div>
+  <aside id="followupPanel" class="followup-panel" role="dialog" aria-modal="true" aria-labelledby="followupTitle" hidden>
+    <header class="followup-head">
+      <div class="followup-heading">
+        <span class="followup-mark" aria-hidden="true">✦</span>
+        <div><h2 id="followupTitle">进一步问 AI</h2><p id="followupContextLabel">围绕当前释义继续聊</p></div>
+      </div>
+      <button id="followupClose" class="icon-close" type="button" data-action="close-followup" aria-label="关闭追问">×</button>
+    </header>
+    <div id="followupMessages" class="followup-messages" aria-live="polite"></div>
+    <footer class="followup-composer">
+      <div class="followup-input-wrap">
+        <textarea id="followupInput" rows="2" maxlength="1000" spellcheck="false" autocomplete="off" placeholder="继续问，例如：能举个生活中的例子吗？" aria-label="输入继续追问的问题"></textarea>
+      </div>
+      <div class="followup-composer-foot">
+        <span id="followupCount" class="followup-count">0 / 1000</span>
+        <span class="followup-key-hint">Enter 发送 · Shift+Enter 换行</span>
+        <button id="followupSend" class="primary-btn followup-send-btn" type="button" data-action="send-followup" disabled><span id="followupSendLabel">发送</span><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </footer>
+  </aside>
+
   <dialog id="settingsDialog" class="modal settings-dialog" aria-labelledby="settingsTitle">
     <form id="settingsForm">
       <header class="modal-head">
@@ -81,7 +92,7 @@
         <div class="setting-row" id="aiRow">
           <div class="setting-copy">
             <label for="settingAi">AI 兜底释义</label>
-            <p>词典查不到时，再请 AI 来帮忙；查到了就直接呈上词典释义。</p>
+            <p>词典查不到时自动请 AI 帮忙；词典已收录时，仍可在结果底部手动请 AI 补充释义。关闭只停用自动兜底。</p>
           </div>
           <label class="switch"><input id="settingAi" type="checkbox"><span class="switch-track"></span></label>
         </div>
@@ -98,6 +109,28 @@
           <label class="switch"><input id="settingDeep" type="checkbox"><span class="switch-track"></span></label>
         </div>
         <div class="settings-divider"></div>
+        <div class="settings-group-title">词典展示内容</div>
+        <div class="setting-row" id="synonymsRow">
+          <div class="setting-copy">
+            <label for="settingSynonyms">展示近反义词</label>
+            <p>词语释义查到近义词或反义词时一并展示；词典里没有这项数据就不占位置。</p>
+          </div>
+          <label class="switch"><input id="settingSynonyms" type="checkbox"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" id="englishRow">
+          <div class="setting-copy">
+            <label for="settingEnglish">展示英语</label>
+            <p>词语有英语译文时附上译文；AI 释义与解读也会在末尾给出英语。</p>
+          </div>
+          <label class="switch"><input id="settingEnglish" type="checkbox"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-row" id="relatedRow">
+          <div class="setting-copy">
+            <label for="settingRelated">展示相关组词</label>
+            <p>单字展示汉典的组词；词语展示其中各字的常见组词。</p>
+          </div>
+          <label class="switch"><input id="settingRelated" type="checkbox"><span class="switch-track"></span></label>
+        </div>
         <div class="setting-row">
           <div class="setting-copy">
             <label for="settingAll">全文都加上拼音</label>
@@ -107,7 +140,7 @@
         </div>
         <div class="privacy-note">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.8 8.2 7 10 4.2-1.8 7-5.6 7-10V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8.8 12 2.2 2.2 4.2-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <p><strong>关于隐私</strong>查字词时，文字会发往汉典／萌典；查句段时，文字会交给 uTools 内置 AI。本插件只在本机保存右侧这些偏好，不保存你查过的内容。</p>
+          <p><strong>关于隐私</strong>查字词时，文字会发往汉典／萌典；查句段或点击「让 AI 补充释义」时，文字会交给 uTools 内置 AI。本插件只在本机保存这些偏好，不保存你查过的内容。</p>
         </div>
       </div>
       <footer class="modal-foot">
@@ -136,10 +169,15 @@
       </defs>
       <ellipse cx="121" cy="178" rx="68" ry="8" fill="#785335" opacity="0.12"/>
       <path d="M166 129c24-1 44-19 39-39-3-12-16-18-25-9-7 7-3 17 6 17 3 0 6 1 7 4 4 12-10 21-29 19Z" fill="#F4B873" stroke="#75533F" stroke-width="3.2" stroke-linejoin="round"/>
-      <path d="M73 121c-13-25-4-56 19-70l-7-26c-1-7 8-11 15-6l25 20c14-4 29-2 43 5l22-23c5-6 14-3 14 6l-4 29c14 14 16 44 1 67-15 23-43 32-72 29-25-2-45-13-56-31Z" fill="url(#furGrad)" stroke="#75533F" stroke-width="3.2" stroke-linejoin="round"/>
-      <path d="m93 44 8-31 22 26Z" fill="#EFC0A3" stroke="#75533F" stroke-width="3" stroke-linejoin="round"/>
-      <path d="m157 39 21-24 2 31Z" fill="#EFC0A3" stroke="#75533F" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M116 55c-2-10 4-17 12-17 3-8 13-10 20-4 8-3 17 2 18 10 8-1 15 5 15 13-11 4-26 4-40 2-10-1-19-2-25-4Z" fill="#FFE5B9" opacity="0.8"/>
+      <g fill="url(#furGrad)" stroke="#75533F" stroke-width="3.2" stroke-linejoin="round">
+        <path d="M72 90C68 76 66 55 74 34 77 24 81 22 87 25 96 30 110 45 121 58L103 95Z"/>
+        <path d="M186 90C190 76 192 55 184 34 181 24 177 22 171 25 162 30 148 45 137 58L155 95Z"/>
+      </g>
+      <g fill="#F2BEA4">
+        <path d="M82 64C80 52 81 42 86 33 88 30 91 30 94 36 100 45 106 52 110 60L99 78Z"/>
+        <path d="M176 64C178 52 177 42 172 33 170 30 167 30 164 36 158 45 152 52 148 60L159 78Z"/>
+      </g>
+      <ellipse cx="129" cy="99" rx="69" ry="54" fill="url(#furGrad)" stroke="#75533F" stroke-width="3.2"/>
       <ellipse cx="129" cy="103" rx="51" ry="40" fill="#FFF1D7" opacity="0.94"/>
       <ellipse cx="104" cy="93" rx="5.8" ry="7.3" fill="#493832"/><circle cx="102.2" cy="90.4" r="2" fill="#FFFDF7"/>
       <ellipse cx="153" cy="93" rx="5.8" ry="7.3" fill="#493832"/><circle cx="151.2" cy="90.4" r="2" fill="#FFFDF7"/>
