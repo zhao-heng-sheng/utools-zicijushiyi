@@ -2,7 +2,7 @@
 
 > 一张给中文的小书桌：字、词、成语先查公共词典，可展示近反义词、相关组词与英语。词典主卡首屏先给词头读音和现代释义，「词语释义」下不再重复词头已展示的首组拼音与注音；近反义词和相关组词仍可直接点击，查到对应词自己的读音与释义。词典查得后可手动请 AI 补充用法，也能在右侧围绕当前释义继续追问；查不到的词、整句话和段落交给 AI 结合语境解释；生僻字上方自动标拼音，还可以朗读词条、原文与 AI 回答。
 
-当前版本 **2.5.1**。官方离线包已生成并提交 uTools 应用市场审核，开发者工具当前显示 **待审核**（不等于审核通过或已上架）；公开仓库为 [zhao-heng-sheng/utools-zicijushiyi](https://github.com/zhao-heng-sheng/utools-zicijushiyi)。GitHub Release 发布与附件核验结果随后补记在 [docs/验收记录.md](docs/验收记录.md)。
+当前版本 **2.5.1**。官方离线包已生成并提交 uTools 应用市场审核，开发者工具当前显示 **待审核**（不等于审核通过或已上架）；公开仓库为 [zhao-heng-sheng/utools-zicijushiyi](https://github.com/zhao-heng-sheng/utools-zicijushiyi)。GitHub Release v2.5.1 已公开发布、标为最新，附件已回下载核验，详见 [docs/验收记录.md](docs/验收记录.md)。
 
 ![v2.5.1 词典「踌躇满志」主卡首屏：词头读音与主读音行保留，现代释义下不再重复第一组拼音和注音（Edge mock 自动化截图，不是 uTools 真机）](tests/shots/05-idiom.png)
 
@@ -87,9 +87,11 @@
 **官方离线包（2.5.1）**：[artifacts/字词句释义-2.5.1.upxs](artifacts/字词句释义-2.5.1.upxs)，**807,964 字节**。由 uTools 开发者工具 2.7.0「构建离线安装包」于 **2026-12-24 19:33:57**（本机时间）从 `plugin/` 生成，弹窗版本号回读 **2.5.1**。SHA-256：
 `891763A309E62D6EC3B78219BFDD3DF55B49782D51045749EC83C758800E52C0`
 
-构建版本回读后经官方原生另存为直接写入交付路径，未手改包；旧 1.0.0–2.5.0 七个包和对应历史 Release 保留。2.5.1 已向 uTools 应用市场提交审核，开发者工具当前显示 **待审核**（发布时间字段 2026-12-24 19:40:25，大小 807.96KB）；待审核不等同于通过或已上架。GitHub Release 发布与附件核验随后补记；2.5.1 最终包未在全新环境独立试装，也未覆盖当前开发版。构建成功不等于实机安装验收。
+构建版本回读后经官方原生另存为直接写入交付路径，未手改包；旧 1.0.0–2.5.0 七个包和对应历史 Release 保留。2.5.1 已向 uTools 应用市场提交审核，开发者工具当前显示 **待审核**（发布时间字段 2026-12-24 19:40:25，大小 807.96KB）；待审核不等同于通过或已上架。
 
-[GitHub Release v2.5.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.5.0) 已公开发布并标为最新（非草稿、非预发布），标签指向提交 `995031b1dd8d97d2e5064afaa03de0a50b6a91fc`。附件使用 ASCII 文件名 `zicijushiyi-2.5.0.upxs`，官方 API 报告大小 807,852 字节、状态 `uploaded`，摘要为 `sha256:6b3078d56ee39b25296d8ded66a0ab875b56ec856e5f6c667342e34945c8f9b5`；从 Release 回下载的文件大小、SHA-256 与本地交付副本一致。官方工具生成的临时包与交付副本修改时间和 SHA-256 相同；另存为对话框已取消，未手改包。**2.5.0 包尚未在全新环境独立试装，也未覆盖当前开发版**；构建成功不等于实机安装验收。历史 2.4.0 及更早包和对应 Release 均保留，不替换、不重签；历史包不用于本次发布。
+[GitHub Release v2.5.1](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.5.1) 已公开发布并标为最新（非草稿、非预发布），标签指向提交 `9b4d61f8b513973120b891e783de6d2e627b4590`。附件使用 ASCII 文件名 `zicijushiyi-2.5.1.upxs`，平台报告大小 807,964 字节、状态 `uploaded`，摘要为 `sha256:891763a309e62d6ec3b78219bfdd3df55b49782d51045749ec83c758800e52c0`；从已发布 Release 回下载的文件大小、SHA-256 与本地正式包相同。2.5.1 最终包未在全新环境独立试装，也未覆盖当前开发版；构建成功不等于实机安装验收。
+
+[GitHub Release v2.5.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.5.0) 保留已公开发布记录（非草稿、非预发布，当前最新为 v2.5.1），标签指向提交 `995031b1dd8d97d2e5064afaa03de0a50b6a91fc`。附件使用 ASCII 文件名 `zicijushiyi-2.5.0.upxs`，官方 API 报告大小 807,852 字节、状态 `uploaded`，摘要为 `sha256:6b3078d56ee39b25296d8ded66a0ab875b56ec856e5f6c667342e34945c8f9b5`；从 Release 回下载的文件大小、SHA-256 与本地交付副本一致。官方工具生成的临时包与交付副本修改时间和 SHA-256 相同；另存为对话框已取消，未手改包。**2.5.0 包尚未在全新环境独立试装，也未覆盖当前开发版**；构建成功不等于实机安装验收。历史 2.4.0 及更早包和对应 Release 均保留，不替换、不重签；历史包不用于本次发布。
 
 **源码直接导入**：选 `plugin/plugin.json`，不是仓库根目录。`plugin/` 含 plugin.json、index.html、preload.js、app.js、styles.css、logo.png、core/ 和 vendor/。
 
