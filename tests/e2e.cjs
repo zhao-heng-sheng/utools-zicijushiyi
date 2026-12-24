@@ -23,6 +23,16 @@ entries['山'] = parseZdic(raw('_zdic-山.html'), '山');
 entries['怡然自得'] = parseZdic(raw('_zdic-怡然自得.html'), '怡然自得');
 entries['垂头丧气'] = parseZdic(raw('_zdic-垂头丧气.html'), '垂头丧气');
 entries['山东'] = parseZdic(raw('_zdic-山东.html'), '山东');
+// 仅用于验证多读音界面：在「练习」夹具副本上增加第二组读音，不是真实词典数据。
+const polyphonicEntry = JSON.parse(JSON.stringify(entries['练习']));
+polyphonicEntry.title = '行行';
+polyphonicEntry.pinyin = 'xíng háng';
+polyphonicEntry.zhuyin = 'ㄒㄧㄥˊ ㄏㄤˊ';
+polyphonicEntry.readings = [
+  Object.assign({}, polyphonicEntry.readings[0], { pinyin: 'xíng háng', zhuyin: 'ㄒㄧㄥˊ ㄏㄤˊ' }),
+  Object.assign({}, polyphonicEntry.readings[0], { pinyin: 'háng xíng', zhuyin: 'ㄏㄤˊ ㄒㄧㄥˊ' })
+];
+entries['多音渲染测试'] = polyphonicEntry;
 const moeFailure = parseMoedict(JSON.parse(raw('moe-一敗塗地.json')), '一败涂地');
 const passage = '暮色四合，檐角的铜铃被晚风轻轻摇响。老周的铺子里，砚台边搁着一枚龘字木雕，墙角那幅题着「𠮷光片羽」的旧匾早已褪色。他摩挲着温润的竹简，忽然觉得，日子就像檐下水洼里晃动的灯影，看似抓不住，却总能在不经意间照亮归途。';
 const passageAnnotation = fillRemotePinyin(buildAnnotation(passage), { '𠮷': 'jí' });
@@ -279,6 +289,14 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     assert.ok(dictText.includes('还想多懂一点？') && dictText.includes('让 AI 补充释义'), '词典卡底部应有手动补充 AI 的入口');
     assert.equal(await page.locator('#supplementCard').count(), 0);
     assert.equal(await page.evaluate(() => window.__mock.calls.explainWithAi.length), 0, '仅查词不应调用 AI');
+    assert.equal(await page.locator('article.entry-card .primary-pinyin').innerText(), 'chóu chú mǎn zhì');
+    assert.equal(await page.locator('article.entry-card .entry-pinyin-row .zhuyin').innerText(), 'ㄔㄡˊ ㄔㄨˊ ㄇㄢˇ ㄓˋ');
+    const primaryReading = await page.evaluate(() => {
+      const card = document.querySelector('article.entry-card');
+      const modern = card.querySelector(':scope > .entry-sections > .entry-block');
+      return { lines: modern.querySelectorAll('.reading-line').length, definitions: modern.querySelectorAll('.def-item').length, classicalLines: card.querySelectorAll('.classical-extra .reading-pinyin').length };
+    });
+    assert.deepEqual(primaryReading, { lines: 0, definitions: 1, classicalLines: 1 }, '主卡现代释义不重复主读音，同时保留释义正文与古汉语折叠读音');
     await page.screenshot({ path: path.join(SHOTS, '05-idiom.png') });
     await page.screenshot({ path: path.join(SHOTS, '05-idiom-full.png'), fullPage: true });
     passed.push('成语查词：踌躇满志直接显示汉典拼音、成语详解、出处、近反义词，未自动调用 AI，底部提供手动 AI 补充入口');
@@ -351,8 +369,29 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     assert.ok(entryText.includes('萌典也有收录'));
     await page.locator('article.entry-card .other-dict > summary').click();
     assert.equal(await page.locator('article.entry-card .other-dict').getAttribute('open'), '');
+    const secondaryLines = await page.locator('article.entry-card .other-dict .entry-sections > .entry-block').first().locator('.reading-pinyin').allInnerTexts();
+    assert.deepEqual(secondaryLines, ['yī bài tú dì'], '另一部词典折叠区仍标出自己的读音，避免主卡隐藏后丢失读音信息');
     await page.screenshot({ path: path.join(SHOTS, '06-secondary-expanded.png'), fullPage: true });
     passed.push('双词典：一败涂地汉典主卡可展开萌典补充释义');
+
+    // 多音词：只省略与页首重复的第一组，后续读音仍保留。
+    await page.locator('#textInput').fill('多音渲染测试');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction(() => { const h = document.querySelector('article.entry-card .headword'); return h && Array.from(h.querySelectorAll('ruby')).map((e) => e.childNodes[0].textContent).join('') === '行行' && h.querySelectorAll('ruby').length === 2; });
+    const polyphonic = await page.evaluate(() => {
+      const card = document.querySelector('article.entry-card');
+      const modern = card.querySelector(':scope > .entry-sections > .entry-block');
+      return {
+        ruby: Array.from(card.querySelectorAll('.headword ruby rt')).map((e) => e.textContent),
+        pinyin: card.querySelector('.primary-pinyin').textContent,
+        zhuyin: card.querySelector('.entry-pinyin-row .zhuyin').textContent,
+        count: card.querySelector('.reading-count').textContent,
+        lines: Array.from(modern.querySelectorAll('.reading-line')).map((line) => [line.querySelector('.reading-pinyin').textContent, line.querySelector('.reading-zhuyin').textContent]),
+        definitions: modern.querySelectorAll('.def-item').length
+      };
+    });
+    assert.deepEqual(polyphonic, { ruby: ['xíng', 'háng'], pinyin: 'xíng háng', zhuyin: 'ㄒㄧㄥˊ ㄏㄤˊ', count: '共 2 个读音', lines: [['háng xíng', 'ㄏㄤˊ ㄒㄧㄥˊ']], definitions: 4 }, '多音词首读音已在页首展示，第二读音仍显示；两组释义都保留');
+    passed.push('注音去重：主卡现代释义不再重复页首主读音，保留词头 ruby、拼音/注音行、多读音后续标注、古汉语及另一部词典读音');
 
     // AI 兜底解释词典外新词。
     await page.locator('#textInput').fill('赛博孟德尔');

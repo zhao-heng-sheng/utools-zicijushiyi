@@ -623,13 +623,14 @@
     return panel;
   }
 
-  function appendReadings(container, readings, heading, extraClass, showEnglish) {
+  // 词典主卡首屏的读音已在词头和读音行展示，释义区不再重复第一组；后续多读音仍需标出。
+  function appendReadings(container, readings, heading, extraClass, showEnglish, skipFirstReadingLine) {
     if (!readings || !readings.length) return;
     var block = el('section', 'entry-block');
     if (heading) block.appendChild(el('h3', 'section-caption ' + (extraClass || ''), heading));
-    readings.forEach(function (reading) {
+    readings.forEach(function (reading, index) {
       var rb = el('div', 'reading-block');
-      if (reading.pinyin || reading.zhuyin) {
+      if (!(skipFirstReadingLine && index === 0) && (reading.pinyin || reading.zhuyin)) {
         var line = el('div', 'reading-line');
         if (reading.pinyin) line.appendChild(el('span', 'reading-pinyin', reading.pinyin));
         if (reading.zhuyin) line.appendChild(el('span', 'reading-zhuyin', reading.zhuyin));
@@ -659,7 +660,7 @@
     container.appendChild(block);
   }
 
-  function buildDictionaryContent(entry) {
+  function buildDictionaryContent(entry, isSecondary) {
     var container = el('div', 'entry-sections');
     var modern = entry.readings || [];
     var settings = state.settings || {};
@@ -680,7 +681,7 @@
     var caption = entry.kind === 'char' ? '字义与读音' : '词语释义';
     var captionClass = '';
     if (entry.source === 'moedict') { caption = entry.kind === 'char' ? '萌典字义' : '萌典释义'; captionClass = 'caption-moe'; }
-    appendReadings(container, modern, modern.length ? caption : '', captionClass, showEnglish);
+    appendReadings(container, modern, modern.length ? caption : '', captionClass, showEnglish, !isSecondary);
 
     if (entry.idiom && entry.idiom.length) {
       var idiomBlock = el('section', 'entry-block');
@@ -816,7 +817,7 @@
     meta.appendChild(el('span', '', metaText));
     meta.appendChild(buildOpenSourceButton('打开' + sourceName(entry) + '原页', entry.url));
     body.appendChild(meta);
-    body.appendChild(buildDictionaryContent(entry));
+    body.appendChild(buildDictionaryContent(entry, true));
     details.appendChild(body);
     return details;
   }
