@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="20" y1="10" x2="236" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3a987f"/><stop offset="0.52" stop-color="#267361"/><stop offset="1" stop-color="#194e46"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.25" cy="0.15" r="0.9">
+      <stop offset="0" stop-color="#b7efcf" stop-opacity="0.34"/><stop offset="0.6" stop-color="#b7efcf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fur" x1="100" y1="58" x2="144" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffaf0"/><stop offset="0.6" stop-color="#fff0d1"/><stop offset="1" stop-color="#ecd2a8"/>
+    </linearGradient>
+    <linearGradient id="ear" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff6e2"/><stop offset="1" stop-color="#e9cfa4"/>
+    </linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f58d69"/><stop offset="1" stop-color="#db6048"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf4"/><stop offset="1" stop-color="#f6e7c9"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0a302a" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+  <rect x="5" y="5" width="246" height="246" rx="61" fill="url(#bg)"/>
+  <rect x="5" y="5" width="246" height="246" rx="61" fill="url(#glow)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="57.5" fill="none" stroke="#b6e4ca" stroke-opacity="0.23" stroke-width="3"/>
+  <!-- quiet sparkles -->
+  <g fill="#ffe8a3" opacity="0.9">
+    <path d="M53 67 Q53 76 44 76 Q53 76 53 85 Q53 76 62 76 Q53 76 53 67Z"/>
+    <path d="M205 55 Q205 62 198 62 Q205 62 205 69 Q205 62 212 62 Q205 62 205 55Z" opacity="0.72"/>
+    <circle cx="66" cy="49" r="2.6" opacity="0.65"/><circle cx="192" cy="82" r="2.3" opacity="0.6"/>
+  </g>
+  <!-- little ears behind the fluffy head -->
+  <g filter="url(#shadow)">
+    <path d="M86 96 C74 80 71 62 80 54 C91 52 106 66 111 82Z" fill="url(#ear)" stroke="#e4cca4" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M170 96 C182 80 185 62 176 54 C165 52 150 66 145 82Z" fill="url(#ear)" stroke="#e4cca4" stroke-width="2.5" stroke-linejoin="round"/>
+  </g>
+  <path d="M84 85 C79 75 80 66 84 62 C90 64 97 73 100 82Z" fill="#f2a9a0" opacity="0.82"/>
+  <path d="M172 85 C177 75 176 66 172 62 C166 64 159 73 156 82Z" fill="#f2a9a0" opacity="0.82"/>
+  <!-- scalloped cream body -->
+  <g filter="url(#shadow)" fill="url(#fur)">
+    <circle cx="128" cy="112" r="53"/>
+    <circle cx="89" cy="123" r="24"/><circle cx="167" cy="123" r="24"/>
+    <circle cx="96" cy="94" r="23"/><circle cx="160" cy="94" r="23"/>
+    <circle cx="112" cy="76" r="20"/><circle cx="144" cy="76" r="20"/>
+    <circle cx="128" cy="164" r="36"/>
+  </g>
+  <!-- soft fluff shading -->
+  <g fill="#f6e1bd" opacity="0.72">
+    <circle cx="92" cy="143" r="10"/><circle cx="164" cy="143" r="10"/><circle cx="78" cy="131" r="6"/><circle cx="178" cy="131" r="6"/>
+  </g>
+  <!-- tiny forehead tuft -->
+  <path d="M124 79 C118 70 121 63 128 66 C130 59 138 60 137 68 C143 66 147 72 140 79 C135 82 129 82 124 79Z" fill="#fff6df" stroke="#ecd4aa" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- happy reading face -->
+  <g fill="none" stroke="#254f45" stroke-width="4.5" stroke-linecap="round">
+    <path d="M96 125 Q105 117 114 125"/><path d="M142 125 Q151 117 160 125"/>
+  </g>
+  <g fill="#f29a8d" opacity="0.6"><ellipse cx="88" cy="136" rx="10" ry="6"/><ellipse cx="168" cy="136" rx="10" ry="6"/></g>
+  <path d="M121 134 Q128 140 135 134" fill="none" stroke="#355c51" stroke-width="3" stroke-linecap="round"/>
+  <!-- open coral book held close -->
+  <g filter="url(#shadow)">
+    <path d="M128 178 C109 166 84 167 60 177 L54 218 C79 208 106 211 128 225 C150 211 177 208 202 218 L196 177 C172 167 147 166 128 178Z" fill="url(#cover)" stroke="#bd4f3e" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M125 181 C109 171 87 171 66 179 L62 211 C85 204 107 206 125 217Z" fill="url(#page)" stroke="#e8cfa2" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M131 181 C147 171 169 171 190 179 L194 211 C171 204 149 206 131 217Z" fill="url(#page)" stroke="#e8cfa2" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M128 180 L128 221" stroke="#c9a97d" stroke-width="2.8" stroke-linecap="round"/>
+  </g>
+  <!-- lines on pages -->
+  <g fill="none" stroke="#6ca795" stroke-width="2.4" stroke-linecap="round" opacity="0.72">
+    <path d="M75 187 Q90 184 110 191"/><path d="M145 191 Q164 184 181 187"/>
+  </g>
+  <g fill="none" stroke="#e7b47e" stroke-width="2.2" stroke-linecap="round" opacity="0.82">
+    <path d="M74 198 Q91 195 108 201"/><path d="M147 201 Q164 195 182 198"/>
+  </g>
+  <!-- tiny paws on the pages -->
+  <ellipse cx="77" cy="216" rx="12" ry="9" fill="#fff1d2" transform="rotate(12 77 216)"/>
+  <ellipse cx="179" cy="216" rx="12" ry="9" fill="#fff1d2" transform="rotate(-12 179 216)"/>
+  <g fill="none" stroke="#c8a577" stroke-width="1.5" stroke-linecap="round"><path d="M72 216 l-1 4"/><path d="M77 217 l0 4"/><path d="M82 216 l1 4"/><path d="M174 216 l1 4"/><path d="M179 217 l0 4"/><path d="M184 216 l-1 4"/></g>
+</svg>

@@ -1,0 +1,35 @@
+{
+  "pluginName": "字词句释义",
+  "description": "粘贴一段话自动读懂：字、词、成语优先查公共词典，未收录时由 AI 解读；生僻字上方标注拼音。",
+  "author": "zhao-heng-sheng",
+  "version": "1.0.0",
+  "main": "index.html",
+  "logo": "logo.png",
+  "preload": "preload.js",
+  "features": [
+    {
+      "code": "zicijushiyi",
+      "explain": "查字、词、成语的拼音与释义；粘贴整句或段落，自动拆解意思并给生僻字注音",
+      "cmds": [
+        "字词句释义",
+        "查字词句",
+        "中文读解"
+      ]
+    },
+    {
+      "code": "zicijushiyi-selection",
+      "explain": "选中文字后，在超级面板直接查词典或解读整段",
+      "cmds": [
+        {
+          "type": "over",
+          "label": "用字词句释义解读",
+          "maxLength": 3000
+        }
+      ]
+    }
+  ],
+  "pluginSetting": {
+    "single": true,
+    "height": 720
+  }
+}

@@ -1,0 +1,52 @@
+const { buildPassageMessages, buildLexicalMessages } = require('./prompts.js');
+const { createVisibleFilter, stripLeadingReasoning } = require('./visible-text.js');
+
+function buildAiOptions(text, classification, settings) {
+  const s = settings || {};
+  const messages = classification.mode === 'lexical' ? buildLexicalMessages(classification.term || text) : buildPassageMessages(text);
+  const options = { messages };
+  if (s.model) options.model = s.model;
+  if (!s.deepThinking) options.reasoning_effort = 'none';
+  return options;
+}
+
+async function streamAi(aiApi, options, onDelta, onPending) {
+  if (typeof aiApi !== 'function') throw new Error('AI_UNAVAILABLE');
+  let rawStreamed = '';
+  let visibleStreamed = '';
+  const visibleFilter = createVisibleFilter();
+  const callback = (chunk) => {
+    // reasoning_content 等独立推理字段永不进入 UI；兼容字符串和 Message 两种分片。
+    const piece = typeof chunk === 'string' ? chunk : (chunk && typeof chunk.content === 'string' ? chunk.content : '');
+    if (!piece) return;
+    let rawDelta = piece;
+    // 兼容增量分片和累计快照两种流式返回；比较原始内容，不能用过滤后的长度。
+    if (rawStreamed && piece.startsWith(rawStreamed)) rawDelta = piece.slice(rawStreamed.length);
+    if (!rawDelta) return;
+    rawStreamed += rawDelta;
+    const visibleDelta = visibleFilter.push(rawDelta);
+    if (!visibleDelta) return;
+    visibleStreamed += visibleDelta;
+    if (typeof onDelta === 'function') { try { onDelta(visibleDelta); } catch (_) {} }
+  };
+  const pending = aiApi(options, callback);
+  if (typeof onPending === 'function') { try { onPending(pending); } catch (_) {} }
+  const result = await pending;
+  // 最终结果以完整 Message 为准，重新过滤可消除流式半标签和累计/增量差异。
+  const hasFinalContent = result && typeof result.content === 'string' && result.content.trim();
+  const finalText = hasFinalContent ? stripLeadingReasoning(result.content).trim() : visibleStreamed.trim();
+  if (!finalText) throw new Error('AI_EMPTY');
+  return { content: finalText, model: result && result.model ? String(result.model) : '' };
+}
+
+function describeAiError(err) {
+  const raw = String(err && err.message || err || '').trim();
+  if (/AI_UNAVAILABLE|not a function|is not defined/i.test(raw)) return '这个版本的 uTools 没有提供内置 AI，升级后可以在设置里重新开启。';
+  if (/abort|cancel|取消/i.test(raw) || (err && err.name === 'AbortError')) return '这次回答已取消。';
+  if (/AI_EMPTY/i.test(raw)) return 'AI 这次没有给出内容，可以再试一次。';
+  if (/timeout|超时|ETIMEDOUT/i.test(raw)) return 'AI 等得有点久，可以稍后再试。';
+  if (/network|fetch|offline|网络|ECONN|ENOTFOUND/i.test(raw)) return '网络似乎没有连上，检查网络后再试一次。';
+  return 'AI 这次没有顺利回答，可以稍后再试一次。';
+}
+
+module.exports = { buildAiOptions, streamAi, describeAiError };

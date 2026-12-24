@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>字词句释义</title>
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand" aria-label="字词句释义">
+        <img class="brand-logo" src="logo.png" width="48" height="48" alt="">
+        <div class="brand-text">
+          <h1>字词句释义</h1>
+          <p>把不懂的，读明白。</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="mode-pill" title="字词先查汉典、萌典；未收录时交给 AI；整句与段落由 AI 结合语境解释。">
+          <span class="mode-dot"></span>词典优先，AI 兜底
+        </div>
+        <button class="settings-button" id="settingsBtn" type="button" aria-label="打开释义设置">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 4.7v-2.6l-2.1-.6a6.4 6.4 0 0 0-.7-1.6l1.1-1.9-1.8-1.8-1.9 1.1a6.4 6.4 0 0 0-1.7-.7L12.6 3h-2.6l-.6 2.1a6.4 6.4 0 0 0-1.6.7L5.9 4.7 4.1 6.5 5.2 8.4a6.4 6.4 0 0 0-.7 1.7l-2.1.6v2.6l2.1.6c.2.6.4 1.1.7 1.6l-1.1 1.9 1.8 1.8 1.9-1.1c.5.3 1 .5 1.6.7l.6 2.1h2.6l.6-2.1a6.4 6.4 0 0 0 1.7-.7l1.9 1.1 1.8-1.8-1.1-1.9c.3-.5.5-1 .7-1.6l2.1-.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span>设置</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="composer" aria-label="输入想解读的文字">
+        <div class="composer-head">
+          <label class="prompt-label" for="textInput"><span class="prompt-spark">✦</span> 想读懂什么？</label>
+          <span class="enter-hint"><kbd>Enter</kbd> 解读 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+        </div>
+        <div class="input-wrap">
+          <textarea id="textInput" maxlength="3000" rows="3" spellcheck="false" autocomplete="off" aria-describedby="charCount" placeholder="输入一个字、一个词、一个成语，或粘贴一段话…"></textarea>
+          <button id="clearBtn" class="clear-input" type="button" aria-label="清空输入" hidden>×</button>
+        </div>
+        <div class="composer-foot">
+          <div class="examples" aria-label="示例">
+            <span class="examples-label">试试</span>
+            <button class="example-chip" type="button" data-example="龘">龘<small>生僻字</small></button>
+            <button class="example-chip" type="button" data-example="踌躇满志">踌躇满志<small>成语</small></button>
+            <button class="example-chip" type="button" data-example="赛博孟德尔">赛博孟德尔<small>词典之外</small></button>
+            <button class="example-chip" type="button" data-example="晚风吹散了白日的燥热，巷口的灯一盏盏亮起来。">晚风吹散燥热…<small>整句</small></button>
+          </div>
+          <div class="composer-actions">
+            <span id="charCount" class="char-count">0 / 3000</span>
+            <button id="analyzeBtn" class="primary-btn analyze-btn" type="button" disabled>
+              <span class="btn-label">读懂它</span>
+              <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="resultRoot" class="result-root" aria-live="polite"></section>
+    </main>
+
+    <footer class="app-footer">
+      <span>查阅源</span>
+      <button class="footer-link" type="button" data-open-source="zdic">汉典</button><span class="footer-dot">·</span>
+      <button class="footer-link" type="button" data-open-source="moedict">萌典</button><span class="footer-dot">·</span>
+      <span>AI 释义由 uTools 提供</span>
+    </footer>
+  </div>
+
+  <dialog id="settingsDialog" class="modal settings-dialog" aria-labelledby="settingsTitle">
+    <form id="settingsForm">
+      <header class="modal-head">
+        <div class="modal-heading">
+          <div class="modal-icon settings-icon" aria-hidden="true">✎</div>
+          <div><h2 id="settingsTitle">释义设置</h2><p>把快与准，调成你喜欢的样子。</p></div>
+        </div>
+        <button id="settingsClose" class="icon-close" type="button" aria-label="关闭设置">×</button>
+      </header>
+      <div class="modal-body settings-body">
+        <div class="setting-row" id="aiRow">
+          <div class="setting-copy">
+            <label for="settingAi">AI 兜底释义</label>
+            <p>词典查不到时，再请 AI 来帮忙；查到了就直接呈上词典释义。</p>
+          </div>
+          <label class="switch"><input id="settingAi" type="checkbox"><span class="switch-track"></span></label>
+        </div>
+        <div class="setting-sub" id="modelRow">
+          <label for="modelSelect">选择 AI 模型</label>
+          <div class="select-wrap"><select id="modelSelect"></select><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <p class="field-hint">使用 uTools 内置 AI；模型列表由当前 uTools 提供。</p>
+        </div>
+        <div class="setting-row setting-row-tight" id="deepRow">
+          <div class="setting-copy">
+            <label for="settingDeep">深度思考</label>
+            <p>回答前多想一步，适合难句，速度会慢一些。</p>
+          </div>
+          <label class="switch"><input id="settingDeep" type="checkbox"><span class="switch-track"></span></label>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="settingAll">全文都加上拼音</label>
+            <p>打开后，每个汉字头顶都有声调拼音；关闭时只为生僻字注音。</p>
+          </div>
+          <label class="switch"><input id="settingAll" type="checkbox"><span class="switch-track"></span></label>
+        </div>
+        <div class="privacy-note">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.8 8.2 7 10 4.2-1.8 7-5.6 7-10V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8.8 12 2.2 2.2 4.2-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <p><strong>关于隐私</strong>查字词时，文字会发往汉典／萌典；查句段时，文字会交给 uTools 内置 AI。本插件只在本机保存右侧这些偏好，不保存你查过的内容。</p>
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button id="settingsCancel" class="secondary-btn" type="button">取消</button>
+        <button id="settingsSave" class="primary-btn" type="submit"><span class="btn-label">保存设置</span></button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="glossaryDialog" class="modal glossary-dialog" aria-labelledby="glossaryHeading">
+    <header class="glossary-head">
+      <div class="glossary-title-wrap"><span class="eyebrow">字词小笺</span><h2 id="glossaryHeading">翻翻小词典</h2></div>
+      <button id="glossaryClose" class="icon-close" type="button" aria-label="关闭小词典">×</button>
+    </header>
+    <div id="glossaryBody" class="glossary-body"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <template id="mascotTemplate">
+    <svg class="mascot" viewBox="0 0 240 194" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="furGrad" x1="74" y1="27" x2="164" y2="155" gradientUnits="userSpaceOnUse"><stop stop-color="#FFE0AD"/><stop offset="0.55" stop-color="#F9C783"/><stop offset="1" stop-color="#F0AE67"/></linearGradient>
+        <linearGradient id="bookGrad" x1="82" y1="130" x2="180" y2="166" gradientUnits="userSpaceOnUse"><stop stop-color="#4C8D7F"/><stop offset="1" stop-color="#2E665C"/></linearGradient>
+        <linearGradient id="coverGrad" x1="74" y1="140" x2="186" y2="177" gradientUnits="userSpaceOnUse"><stop stop-color="#F29478"/><stop offset="1" stop-color="#D86F59"/></linearGradient>
+      </defs>
+      <ellipse cx="121" cy="178" rx="68" ry="8" fill="#785335" opacity="0.12"/>
+      <path d="M166 129c24-1 44-19 39-39-3-12-16-18-25-9-7 7-3 17 6 17 3 0 6 1 7 4 4 12-10 21-29 19Z" fill="#F4B873" stroke="#75533F" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M73 121c-13-25-4-56 19-70l-7-26c-1-7 8-11 15-6l25 20c14-4 29-2 43 5l22-23c5-6 14-3 14 6l-4 29c14 14 16 44 1 67-15 23-43 32-72 29-25-2-45-13-56-31Z" fill="url(#furGrad)" stroke="#75533F" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="m93 44 8-31 22 26Z" fill="#EFC0A3" stroke="#75533F" stroke-width="3" stroke-linejoin="round"/>
+      <path d="m157 39 21-24 2 31Z" fill="#EFC0A3" stroke="#75533F" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M116 55c-2-10 4-17 12-17 3-8 13-10 20-4 8-3 17 2 18 10 8-1 15 5 15 13-11 4-26 4-40 2-10-1-19-2-25-4Z" fill="#FFE5B9" opacity="0.8"/>
+      <ellipse cx="129" cy="103" rx="51" ry="40" fill="#FFF1D7" opacity="0.94"/>
+      <ellipse cx="104" cy="93" rx="5.8" ry="7.3" fill="#493832"/><circle cx="102.2" cy="90.4" r="2" fill="#FFFDF7"/>
+      <ellipse cx="153" cy="93" rx="5.8" ry="7.3" fill="#493832"/><circle cx="151.2" cy="90.4" r="2" fill="#FFFDF7"/>
+      <path d="M93 81c4-4 10-4 14-2M147 79c5-2 11-1 15 3" stroke="#8C684C" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+      <ellipse cx="86" cy="110" rx="10" ry="5.8" fill="#FF9F8E" opacity="0.48"/><ellipse cx="171" cy="110" rx="10" ry="5.8" fill="#FF9F8E" opacity="0.48"/>
+      <path d="M123.5 103.5c2-2.2 5-2.2 7 0-0.3 3-2.3 4.8-3.5 4.8s-3.2-1.8-3.5-4.8Z" fill="#8A5A4C"/>
+      <path d="M127 108.5c0 5-5 7-9 5M127 108.5c0 5 5 7 9 5" stroke="#75533F" stroke-width="2.3" stroke-linecap="round"/>
+      <path d="M82 116c-6 1-11 0-15-2M174 116c6 1 11 0 15-2" stroke="#C89158" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+      <g>
+        <path d="M77 139c12-11 31-13 51-5 19-8 38-7 54 2l3 30c-19-8-38-9-57-1-19-8-36-8-53-1Z" fill="url(#coverGrad)" stroke="#75533F" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M83 134c13-9 30-9 45-2 15-7 32-7 48-1l2 30c-18-7-35-6-50 1-15-7-30-8-46-2Z" fill="#FFF9EC" stroke="#75533F" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M128 133v29" stroke="#C9A17A" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M93 140c8-2 15-2 24 0M94 148c8-2 15-2 23 0M141 139c8-1 16 0 24 2M141 147c8-1 17 0 23 2" stroke="#D8B795" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="89" cy="143" rx="12" ry="10" fill="#F8C47C" stroke="#75533F" stroke-width="3"/>
+        <ellipse cx="172" cy="138" rx="12" ry="10" fill="#F8C47C" stroke="#75533F" stroke-width="3"/>
+        <path d="M85 145.5 88 143M93 144.5 90 142M168 140.5 171 143M175 139.5 172 142" stroke="#D4955C" stroke-width="1.8" stroke-linecap="round"/>
+      </g>
+      <path d="M45 56c1.7 4.2 3.3 5.8 7.5 7.5-4.2 1.7-5.8 3.3-7.5 7.5-1.7-4.2-3.3-5.8-7.5-7.5 4.2-1.7 5.8-3.3 7.5-7.5Z" fill="#E78B72" opacity="0.85"/>
+      <path d="M211 63c1.1 3 2.4 4.2 5.4 5.4-3 1.1-4.2 2.4-5.4 5.4-1.1-3-2.4-4.2-5.4-5.4 3-1.1 4.2-2.4 5.4-5.4Z" fill="#70A99B" opacity="0.85"/>
+      <circle cx="34" cy="103" r="2.6" fill="#E5B45F" opacity="0.8"/><circle cx="213" cy="105" r="2.2" fill="#E78B72" opacity="0.65"/>
+    </svg>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
