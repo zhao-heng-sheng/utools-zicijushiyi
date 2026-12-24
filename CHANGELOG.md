@@ -20,6 +20,7 @@
 ### 发布与边界
 
 - 官方离线包 `artifacts/字词句释义-2.4.0.upxs`：807,596 字节，SHA-256 `DB05509551F895F936B682E2C29369AE495F64DF28FAD53B8FCC4605FF801E7B`。
+- [GitHub Release v2.4.0](https://github.com/zhao-heng-sheng/utools-zicijushiyi/releases/tag/v2.4.0) 已公开发布，附件 `zicijushiyi-2.4.0.upxs`（ASCII 文件名）与本地包摘要一致。
 - 自动化不会实际发声；真实 uTools 已验证 Windows 对「练习」词条启动、朗读中停止与自然结束，未独立试装最终离线包，未真机验收失败场景、真实长文 AI 回答朗读或非 Windows 平台。
 
 ## [2.3.0] - 2026-12-24
