@@ -447,6 +447,7 @@ const fixture = (name) => fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', n
   await test('原生语音：固定脚本经 stdin 接收 Base64，限制长度并分派中英文', async () => {
     assert.strictEqual(nativeSpeechLib.normalizeLanguage('zh-CN'), 'zh-CN'); assert.strictEqual(nativeSpeechLib.normalizeLanguage('en-GB'), 'en-US'); assert.strictEqual(nativeSpeechLib.normalizeLanguage(''), 'zh-CN');
     assert.ok(nativeSpeechLib.PS_SCRIPT.includes('Add-Type -AssemblyName System.Speech') && nativeSpeechLib.PS_SCRIPT.includes('$speaker.Speak($text)'));
+    assert.ok(nativeSpeechLib.PS_SCRIPT.includes('$speaker.SpeakSsml($ssml)') && nativeSpeechLib.PS_SCRIPT.includes('[System.Security.SecurityElement]::Escape($text)'), '注音朗读必须经 XML 转义后走 SSML；无注音仍回退纯文本朗读');
     const h = nativeHarness();
     const p1 = h.speech.speak("练习'); Remove-Item #", 'zh-CN');
     assert.strictEqual(h.calls.length, 1); const c1 = h.calls[0];
@@ -455,15 +456,43 @@ const fixture = (name) => fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', n
     assert.strictEqual(c1.options.env.ZCJ_SPEECH_LANG, 'zh-CN');
     assert.strictEqual(Buffer.from(c1.args[c1.args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le'), nativeSpeechLib.PS_SCRIPT);
     assert.ok(!c1.args.join(' ').includes('Remove-Item'));
-    assert.strictEqual(Buffer.from(c1.proc.input, 'base64').toString('utf8'), "练习'); Remove-Item #", '文本只能原样进入 Base64 stdin，绝不拼进脚本或参数');
+    assert.deepStrictEqual(JSON.parse(Buffer.from(c1.proc.input, 'base64').toString('utf8')), { text: "练习'); Remove-Item #", phonemes: '' }, '文本只能原样进入 Base64 stdin，绝不拼进脚本或参数');
     c1.proc.emit('exit', 0, null); assert.deepStrictEqual(await p1, { ok: true });
     const p2 = h.speech.speak('Hello world.', 'en-US'); const c2 = h.calls[1];
-    assert.strictEqual(c2.options.env.ZCJ_SPEECH_LANG, 'en-US'); assert.strictEqual(Buffer.from(c2.proc.input, 'base64').toString('utf8'), 'Hello world.');
+    assert.strictEqual(c2.options.env.ZCJ_SPEECH_LANG, 'en-US'); assert.deepStrictEqual(JSON.parse(Buffer.from(c2.proc.input, 'base64').toString('utf8')), { text: 'Hello world.', phonemes: '' });
     c2.proc.emit('exit', 0, null); assert.deepStrictEqual(await p2, { ok: true });
     assert.deepStrictEqual(await h.speech.speak('   ', 'zh-CN'), { ok: false, code: 'empty' });
     assert.deepStrictEqual(await h.speech.speak('甲'.repeat(nativeSpeechLib.MAX_SPEECH_TEXT_LENGTH + 1), 'zh-CN'), { ok: false, code: 'too-long' });
     assert.strictEqual(h.calls.length, 2);
     const mac = nativeHarness('darwin'); assert.deepStrictEqual(await mac.speech.speak('练习', 'zh-CN'), { ok: false, code: 'unsupported' }); assert.strictEqual(mac.calls.length, 0);
+  });
+  await test('原生语音：按显示的带调拼音生成 SAPI 音素，覆盖声调、ü 与轻声，异常输入一律回退', async () => {
+    const to = nativeSpeechLib.toSapiPhonemes;
+    assert.strictEqual(to('神祇', 'shén qí'), 'shen 2 qi 2');
+    assert.strictEqual(to('银行', 'yín háng'), 'yin 2 hang 2');
+    assert.strictEqual(to('一败涂地', 'yī bài tú dì'), 'yi 1 bai 4 tu 2 di 4');
+    assert.strictEqual(to('妈麻马骂', 'mā má mǎ mà'), 'ma 1 ma 2 ma 3 ma 4');
+    assert.strictEqual(to('妈妈', 'mā ma'), 'ma 1 ma 5');
+    assert.strictEqual(to('绿女略虐', 'lǜ nǚ lüè nüè'), 'lv 4 nv 3 lue 4 nue 4', 'SAPI 表单韵母 ü 写 v，üe 写 ue');
+    assert.strictEqual(to('居去许月元军', 'jū qù xǔ yuè yuán jūn'), 'ju 1 qu 4 xu 3 yue 4 yuan 2 jun 1');
+    assert.strictEqual(to('神祇', 'she\u0301n qi\u0301'), 'shen 2 qi 2', '组合声调符号先规范化');
+    assert.strictEqual(to('神祇', 'SHÉN QÍ'), 'shen 2 qi 2', '兼容大写带调拼音');
+    for (const bad of ['', 'shén', 'shén qí shān', 'shén qí,', 'shén qí ？', "shén qí' onmouseover='x", 'shén qí&#10;', 'ń qí', 'shén qí er', 'shén 2 qi 2']) {
+      assert.strictEqual(to('神祇', bad), '', '异常或越界注音不得进入 SSML：' + bad);
+    }
+    assert.strictEqual(to('神·祇', 'shén qí'), '', '非纯汉字词头不覆写');
+    assert.strictEqual(to('A', 'ā'), '', '非汉字文本不覆写');
+    assert.strictEqual(to('神祇', ''), '');
+    const h = nativeHarness();
+    const p1 = h.speech.speak('神祇', 'zh-CN', 'shén qí'); const c1 = h.calls[0];
+    assert.deepStrictEqual(JSON.parse(Buffer.from(c1.proc.input, 'base64').toString('utf8')), { text: '神祇', phonemes: 'shen 2 qi 2' });
+    c1.proc.emit('exit', 0, null); assert.deepStrictEqual(await p1, { ok: true });
+    const p2 = h.speech.speak('神祇', 'en-US', 'shén qí'); const c2 = h.calls[1];
+    assert.deepStrictEqual(JSON.parse(Buffer.from(c2.proc.input, 'base64').toString('utf8')), { text: '神祇', phonemes: '' }, '非中文朗读不携带中文音素');
+    c2.proc.emit('exit', 0, null); assert.deepStrictEqual(await p2, { ok: true });
+    const p3 = h.speech.speak('神祇', 'zh-CN', "shén qí'/><script>"); const c3 = h.calls[2];
+    assert.deepStrictEqual(JSON.parse(Buffer.from(c3.proc.input, 'base64').toString('utf8')), { text: '神祇', phonemes: '' }, '危险拼音应回退，不能拼入 SSML');
+    c3.proc.emit('exit', 0, null); assert.deepStrictEqual(await p3, { ok: true });
   });
   await test('原生语音：替换与停止只结束旧进程，退出码与错误不串线', async () => {
     const h = nativeHarness();
@@ -619,14 +648,15 @@ const fixture = (name) => fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', n
     assert.strictEqual(env.calls.opened.length, 2); assert.strictEqual(typeof env.zcj.require, 'undefined'); assert.strictEqual(typeof env.zcj.fs, 'undefined');
   });
 
-  await test('preload 仅新增受控的朗读入口：转发文本与语言、可停止，不暴露 Node', async () => {
-    const fake = { calls: [], stops: 0, speak(text, lang) { this.calls.push([text, lang]); return Promise.resolve({ ok: true }); }, stop() { this.stops += 1; } };
+  await test('preload 仅新增受控的朗读入口：转发文本、语言与词典注音、可停止，不暴露 Node', async () => {
+    const fake = { calls: [], stops: 0, speak(text, lang, pinyin) { this.calls.push([text, lang, pinyin]); return Promise.resolve({ ok: true }); }, stop() { this.stops += 1; } };
     const env = makePreload({ nativeSpeech: fake });
     await env.zcj.init(); assert.strictEqual(fake.stops, 1, '重新进入插件时先停止可能残留的旧朗读');
     assert.strictEqual(typeof env.zcj.speakText, 'function'); assert.strictEqual(typeof env.zcj.stopSpeaking, 'function');
+    assert.deepStrictEqual(await env.zcj.speakText('神祇', 'zh-CN', 'shén qí'), { ok: true });
     assert.deepStrictEqual(await env.zcj.speakText('Hello', 'en-US'), { ok: true });
     env.zcj.stopSpeaking();
-    assert.deepStrictEqual(fake.calls, [['Hello', 'en-US']]); assert.strictEqual(fake.stops, 2);
+    assert.deepStrictEqual(fake.calls, [['神祇', 'zh-CN', 'shén qí'], ['Hello', 'en-US', undefined]]); assert.strictEqual(fake.stops, 2);
     assert.strictEqual(typeof env.zcj.require, 'undefined'); assert.strictEqual(typeof env.zcj.fs, 'undefined'); assert.strictEqual(typeof env.zcj.child_process, 'undefined');
     const linuxFake = { calls: [], stops: 0, speak() { this.calls.push(1); return Promise.resolve({ ok: true }); }, stop() { this.stops += 1; } };
     const linux = makePreload({ nativeSpeech: linuxFake, process: { platform: 'linux' } }); await linux.zcj.init();

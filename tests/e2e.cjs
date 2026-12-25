@@ -33,6 +33,12 @@ polyphonicEntry.readings = [
   Object.assign({}, polyphonicEntry.readings[0], { pinyin: 'háng xíng', zhuyin: 'ㄏㄤˊ ㄒㄧㄥˊ' })
 ];
 entries['多音渲染测试'] = polyphonicEntry;
+// 仅用于验证词条朗读会带上页面显示的注音：合成「神祇」条目，不是实时词典数据。
+const shenqiEntry = JSON.parse(JSON.stringify(entries['练习']));
+shenqiEntry.title = '神祇';
+shenqiEntry.pinyin = 'shén qí';
+shenqiEntry.readings = [Object.assign({}, shenqiEntry.readings[0], { pinyin: 'shén qí' })];
+entries['神祇'] = shenqiEntry;
 const moeFailure = parseMoedict(JSON.parse(raw('moe-一敗塗地.json')), '一败涂地');
 const passage = '暮色四合，檐角的铜铃被晚风轻轻摇响。老周的铺子里，砚台边搁着一枚龘字木雕，墙角那幅题着「𠮷光片羽」的旧匾早已褪色。他摩挲着温润的竹简，忽然觉得，日子就像檐下水洼里晃动的灯影，看似抓不住，却总能在不经意间照亮归途。';
 const passageAnnotation = fillRemotePinyin(buildAnnotation(passage), { '𠮷': 'jí' });
@@ -1241,8 +1247,8 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     const beforeNativeAnalyze = await page.evaluate(() => { window.__oldNativeCard = document.querySelector('article.entry-card'); return { analyze: window.__mock.calls.analyze.length, webSpoken: window.__speech.spoken.length }; });
     await page.evaluate(() => {
       window.__nativeSpeech = { calls: [], stops: 0 };
-      window.zcj.speakText = (text, lang) => {
-        const call = { text, lang, settle: null };
+      window.zcj.speakText = (text, lang, pinyin) => {
+        const call = { text, lang, pinyin, settle: null };
         call.promise = new Promise((resolve) => { call.settle = resolve; });
         window.__nativeSpeech.calls.push(call);
         return call.promise;
@@ -1257,8 +1263,8 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     assert.equal(await entrySpeak.count(), 1, '原生桥可用时应渲染发音按钮');
     await entrySpeak.click();
     await page.waitForFunction(() => window.__nativeSpeech.calls.length === 1);
-    let nativeState = await page.evaluate(() => ({ calls: window.__nativeSpeech.calls.map((c) => ({ text: c.text, lang: c.lang })), stops: window.__nativeSpeech.stops }));
-    assert.deepStrictEqual(nativeState, { calls: [{ text: '练习', lang: 'zh-CN' }], stops: 0 });
+    let nativeState = await page.evaluate(() => ({ calls: window.__nativeSpeech.calls.map((c) => ({ text: c.text, lang: c.lang, pinyin: c.pinyin })), stops: window.__nativeSpeech.stops }));
+    assert.deepStrictEqual(nativeState, { calls: [{ text: '练习', lang: 'zh-CN', pinyin: 'liàn xí' }], stops: 0 });
     assert.equal(await page.evaluate(() => window.__speech.spoken.length), beforeNativeAnalyze.webSpoken, 'Web Speech 同时存在时也不得抢占 Windows 原生朗读');
     assert.deepEqual(await entrySpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.classList.contains('is-speaking')]), ['停止', '停止朗读', 'true', true], '原生朗读期间也应显示停止态');
     await page.screenshot({ path: path.join(SHOTS, '27-native-speech.png') });
@@ -1288,10 +1294,24 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     assert.equal(await entrySpeak.getAttribute('aria-pressed'), 'false', '旧朗读的完成回调不能把新词按钮留在停止态');
     await entrySpeak.click();
     await page.waitForFunction(() => window.__nativeSpeech.calls.length === 5);
-    assert.deepStrictEqual(await page.evaluate(() => ({ text: window.__nativeSpeech.calls[4].text, lang: window.__nativeSpeech.calls[4].lang })), { text: '山', lang: 'zh-CN' });
+    assert.deepStrictEqual(await page.evaluate(() => ({ text: window.__nativeSpeech.calls[4].text, lang: window.__nativeSpeech.calls[4].lang, pinyin: window.__nativeSpeech.calls[4].pinyin })), { text: '山', lang: 'zh-CN', pinyin: 'shān' });
     await page.evaluate(() => { const c = window.__nativeSpeech.calls[4]; c.settle({ ok: true }); c.settle = null; });
     await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false');
     passed.push('Windows 原生语音优先：Web Speech 同时存在仍走系统 SAPI，自然结束、主动停止、失败提示与换词互斥均正确');
+
+    // 词条发音除原文外还带页面主读音；SAPI 侧据此用音素纠正多音字，其他朗读不传词典读音。
+    const beforeNativeShenqi = await page.evaluate(() => { window.__oldNativeCard3 = document.querySelector('article.entry-card'); return window.__mock.calls.analyze.length; });
+    await page.locator('#textInput').fill('神祇');
+    await page.locator('#analyzeBtn').click();
+    await page.waitForFunction((n) => window.__mock.calls.analyze.length > n && document.querySelector('article.entry-card') && document.querySelector('article.entry-card') !== window.__oldNativeCard3 && document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-label') === '朗读「神祇」', beforeNativeShenqi);
+    assert.ok((await page.locator('article.entry-card .primary-pinyin').innerText()).includes('shén qí'), '页面主读音应为 shén qí');
+    await entrySpeak.click();
+    await page.waitForFunction(() => window.__nativeSpeech.calls.length === 6);
+    assert.deepStrictEqual(await page.evaluate(() => { const c = window.__nativeSpeech.calls[5]; return { text: c.text, lang: c.lang, pinyin: c.pinyin }; }), { text: '神祇', lang: 'zh-CN', pinyin: 'shén qí' }, '词条「神祇」应把原文与页面主读音一起交给原生桥');
+    assert.equal(await page.evaluate(() => window.__nativeSpeech.stops), 3, '换词后未开始新朗读前不应误停旧进程');
+    await page.evaluate(() => { const c = window.__nativeSpeech.calls[5]; c.settle({ ok: true }); c.settle = null; });
+    await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false');
+    passed.push('词条朗读带上页面主读音：合成条目「神祇」以原文与 shén qí 交给原生桥，供 SAPI 按音素纠正多音字');
 
     assert.deepEqual(errors, [], '页面不应出现未捕获异常或 console.error');
     fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify({ ok: true, checks: passed, errors }, null, 2));

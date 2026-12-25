@@ -411,7 +411,20 @@
     return '';
   }
 
-  function startSpeech(kind, text) {
+  // 与词头 ruby 和主读音行取同一份首读音，供 Windows 原生语音按词典注音朗读词条。
+  function entryPrimaryPinyin(entry) {
+    var readings = (entry && entry.readings) || [];
+    var first = readings[0] || {};
+    return String(first.pinyin || (entry && entry.pinyin) || '');
+  }
+
+  function speechPinyin(kind) {
+    var result = state.currentResult;
+    if (kind !== 'entry' || !result || result.kind !== 'dictionary' || !result.entry) return '';
+    return entryPrimaryPinyin(result.entry);
+  }
+
+  function startSpeech(kind, text, pinyin) {
     var chunks = splitSpeechText(text, SPEECH_CHUNK_LENGTH);
     if (!chunks.length) return;
     if (state.speech) stopSpeech();
@@ -423,9 +436,9 @@
     updateSpeechUi();
     var lang = speechLanguage(text);
     if (nativeBridge) {
-      // 把清理后的整段文字交给 preload 的 Windows 系统语音。
+      // 把清理后的整段文字交给 preload 的 Windows 系统语音；词典发音另带显示的主读音作为音素提示。
       var nativeResult;
-      try { nativeResult = nativeBridge.speakText(text, lang); }
+      try { nativeResult = nativeBridge.speakText(text, lang, pinyin || ''); }
       catch (_) { if (state.speech === active) failSpeech(token, true); return; }
       Promise.resolve(nativeResult).then(function (outcome) {
         if (state.speech !== active) return;
@@ -472,7 +485,7 @@
     if (!text) return;
     if (state.speech && state.speech.key === kind) { stopSpeech(); return; }
     if (!canSpeak()) { showToast(SPEECH_ERROR_MESSAGE); return; }
-    startSpeech(kind, text);
+    startSpeech(kind, text, speechPinyin(kind));
   }
 
   function initDom() {
@@ -838,7 +851,7 @@
     main.appendChild(meta);
     var readings = entry.readings || [];
     var first = readings[0] || {};
-    var primaryPinyin = first.pinyin || entry.pinyin || '';
+    var primaryPinyin = entryPrimaryPinyin(entry);
     var primaryZhuyin = first.zhuyin || entry.zhuyin || '';
     var headword = el('h2', 'headword');
     headword.lang = 'zh-CN';

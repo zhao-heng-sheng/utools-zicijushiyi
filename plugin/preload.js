@@ -93,9 +93,9 @@ function cancelFollowUp() { followupTaskId = null; abortFollowup(); }
 function lookupPublic(term) { return dictionary.lookup(String(term || '').trim()); }
 function copyText(text) { try { utools.copyText(String(text == null ? '' : text)); return true; } catch (_) { return false; } }
 function openExternal(url) { if (!/^https:\/\/(www\.)?(zdic\.net|moedict\.tw)\//i.test(String(url || ''))) return false; try { utools.shellOpenExternal(String(url)); return true; } catch (_) { return false; } }
-// Windows 把朗读文本与语言交给受限的原生语音模块；停止只作用于本插件启动的朗读进程。
+// Windows 把朗读文本、语言与词典显示的主读音交给受限的原生语音模块；停止只作用于本插件启动的朗读进程。
 // 仅 Windows 暴露原生桥，其余平台由页面继续使用 Web Speech。
-function speakText(text, lang) { return nativeSpeech.speak(text, lang); }
+function speakText(text, lang, pinyin) { return nativeSpeech.speak(text, lang, pinyin); }
 function stopSpeaking() { nativeSpeech.stop(); }
 try { if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', stopSpeaking); } catch (_) {}
 // 只把「超级面板选中文字」带入插件；从图标或指令进入时的 payload 可能是指令词，绝不当成原文填入。
