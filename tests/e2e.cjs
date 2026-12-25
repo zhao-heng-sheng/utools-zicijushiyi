@@ -11,6 +11,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const { parseZdic } = require(path.join(PLUGIN, 'core', 'adapter-zdic.js'));
 const { parseMoedict } = require(path.join(PLUGIN, 'core', 'adapter-moedict.js'));
 const { classifyText, buildAnnotation, fillRemotePinyin } = require(path.join(PLUGIN, 'core', 'text.js'));
+const { applyPronunciationReview } = require(path.join(PLUGIN, 'core', 'pronunciation.js'));
 const raw = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
 const entries = {};
 entries['龘'] = parseZdic(raw('_zdic-龘.html'), '龘');
@@ -109,7 +110,24 @@ const followupAnswers = [
     '把「练习」想成给能力浇水：今天读准一个音，明天写顺一个笔画，看起来很小，积累起来却会变成真正的熟练。'
   ].join('\n')
 ];
-const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, supplementAnswer, followupAnswers, delay: 26 };
+// 仅用于浏览器验证审音徽标与 ruby 更新：模拟语义审音已返回的注音结果，不代表真实模型输出。
+const reviewDemo = '齐明盛服';
+const reviewLocal = buildAnnotation(reviewDemo);
+const reviewApplied = applyPronunciationReview(reviewLocal, [{ index: 0, char: '齐', pinyin: 'zhāi' }]);
+const reviewAnswer = [
+  '## 一句话读懂',
+  '',
+  '「齐明盛服」出自《中庸》。“齐”在这里读 zhāi，通“斋”，是斋戒的意思，不是整齐的齐。',
+  '',
+  '## 细致拆解',
+  '',
+  '- “齐明盛服”指斋戒沐浴、穿戴庄重的礼服。'
+].join('\n');
+const reviewDemoAnnotations = {
+  applied: Object.assign({}, reviewApplied.annotation, { review: { source: 'ai', status: 'applied', changed: reviewApplied.changes.length, corrections: reviewApplied.changes.map((item) => Object.assign({}, item)) } }),
+  local: Object.assign({}, reviewLocal, { review: { source: 'local', status: 'fallback', reason: 'request-failed', changed: 0 } })
+};
+const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, supplementAnswer, followupAnswers, delay: 26, reviewDemo, reviewAnswer, reviewDemoAnnotations };
 
 (async () => {
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--disable-features=msEdgeSidebarV2', '--hide-scrollbars'] });
@@ -120,8 +138,8 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-    await page.addInitScript(({ entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, supplementAnswer, followupAnswers }) => {
-      const settings = { aiEnabled: true, model: '', deepThinking: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true };
+    await page.addInitScript(({ entries, passage, passageAnnotation, passageAnswer, fallbackAnswer, supplementAnswer, followupAnswers, reviewDemo, reviewAnswer, reviewDemoAnnotations }) => {
+      const settings = { aiEnabled: true, model: '', deepThinking: false, semanticPinyin: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true };
       const models = [{ id: 'deepseek-v3', label: 'DeepSeek V3' }, { id: 'qwen-max', label: '通义千问 Max' }];
       let listener = null, enterListener = null, activeId = null, followupId = null;
       const calls = { analyze: [], explainWithAi: [], followUp: [], followupCancelled: [], copy: [], opened: [], saved: [], lookups: [], cancelled: [] };
@@ -130,7 +148,7 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
       const emit = (event, id) => { if (isActive(id) && listener) listener(Object.assign({}, event, { taskId: id })); };
       const status = (stage, label, id) => emit({ type: 'status', stage, label }, id);
       const stream = async (id, answer) => { status('ai', 'AI 正在解读…', id); await wait(80); for (let i = 0; i < answer.length; i += 13) { if (!isActive(id)) return false; emit({ type: 'delta', delta: answer.slice(i, i + 13) }, id); await wait(window.__mock.slow ? 500 : (window.__mock.chunkDelay || 14)); } return isActive(id); };
-      const annotationFor = (raw) => raw === passage ? passageAnnotation : { tokens: Array.from(raw).map((ch, index) => ({ text: ch, pinyin: '', isHan: /\p{Script=Han}/u.test(ch), rare: false, index })), hanCount: Array.from(raw).filter((ch) => /\p{Script=Han}/u.test(ch)).length, rareCount: 0, rareChars: [], needsRemote: [] };
+      const annotationFor = (raw) => raw === passage ? passageAnnotation : raw === reviewDemo && settings.semanticPinyin ? (window.__mock.reviewAsFallback ? reviewDemoAnnotations.local : reviewDemoAnnotations.applied) : { tokens: Array.from(raw).map((ch, index) => ({ text: ch, pinyin: '', isHan: /\p{Script=Han}/u.test(ch), rare: false, index })), hanCount: Array.from(raw).filter((ch) => /\p{Script=Han}/u.test(ch)).length, rareCount: 0, rareChars: [], needsRemote: [] };
       window.__mock = { settings, calls, cancelPending: false, fireEnter(info) { if (enterListener) enterListener(info); } };
       window.zcj = {
         onEvent(cb) { listener = cb; }, onEnter(cb) { enterListener = cb; },
@@ -154,7 +172,7 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
           if (entries[raw]) { await wait(140); if (activeId !== id) return { kind: 'cancelled', taskId: id }; status('dictionary', '正在翻汉典与萌典…', id); await wait(100); const secondary = raw === '一败涂地' ? window.__mock.moeFailure : null; return { kind: 'dictionary', query: raw, classification: { mode: 'lexical', type: raw.length === 1 ? 'char' : 'lexical', label: raw.length === 1 ? '单字' : '字词', term: raw }, entry: entries[raw], secondary, statuses: { zdic: 'found', moedict: secondary ? 'found' : 'not-found' }, notice: '', taskId: id }; }
           const annotation = annotationFor(raw);
           if (!settings.aiEnabled) { status('dictionary', '正在翻汉典与萌典…', id); await wait(180); return { kind: 'needs-ai', query: raw, fallbackReason: raw === passage ? 'passage' : 'miss', annotation, mode: raw === passage ? 'passage' : 'lexical', taskId: id }; }
-          const answer = raw === passage ? passageAnswer : raw === '赛博孟德尔' ? fallbackAnswer : '## 一句话读懂\n\n这是模拟 AI 回答。';
+          const answer = raw === passage ? passageAnswer : raw === '赛博孟德尔' ? fallbackAnswer : raw === reviewDemo ? reviewAnswer : '## 一句话读懂\n\n这是模拟 AI 回答。';
           if (!(await stream(id, answer))) return { kind: 'cancelled', taskId: id };
           return { kind: 'ai', query: raw, mode: raw === passage ? 'passage' : 'lexical', answer, model: settings.model || 'deepseek-v3', fallbackReason: raw === '赛博孟德尔' ? 'miss' : 'passage', annotation, taskId: id };
         },
@@ -599,7 +617,7 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     const beforeToggleSave = await analyzeCount();
     await page.locator('#settingsSave').click();
     await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
-    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: '', deepThinking: false, annotateAll: false, showSynonyms: false, showEnglish: false, showRelated: false });
+    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: '', deepThinking: false, semanticPinyin: false, annotateAll: false, showSynonyms: false, showEnglish: false, showRelated: false });
     assert.equal(await analyzeCount(), beforeToggleSave, '在欢迎态保存设置不应自行发起查询');
     assert.equal(await page.locator('#settingsBtn').isVisible(), true, '保存后仍处于欢迎态，设置按钮可见');
     assert.equal(await page.locator('article.entry-card').count(), 0, '清空后旧结果不应重新出现');
@@ -636,7 +654,7 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.locator('#settingRelated').check();
     await page.locator('#settingsSave').click();
     await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
-    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: '', deepThinking: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true });
+    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: true, model: '', deepThinking: false, semanticPinyin: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true });
     await page.locator('#textInput').fill('练习');
     await page.locator('#analyzeBtn').click();
     await page.waitForSelector('article.entry-card[data-result-kind="dictionary"] .block-english');
@@ -689,7 +707,7 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.screenshot({ path: path.join(SHOTS, '08-settings.png') });
     await page.locator('#settingsSave').click();
     await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
-    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: false, model: 'qwen-max', deepThinking: true, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true });
+    assert.deepEqual(await page.evaluate(() => window.__mock.calls.saved.at(-1)), { aiEnabled: false, model: 'qwen-max', deepThinking: true, semanticPinyin: false, annotateAll: false, showSynonyms: true, showEnglish: true, showRelated: true });
     assert.ok((await page.locator('#toast').innerText()).includes('设置已保存'));
     assert.equal(await page.locator('#settingsBtn').isVisible(), true, '保存设置回到欢迎态后设置入口可见');
     assert.equal(await page.locator('article.entry-card').count(), 0, '保存设置本身不应触发查询');
@@ -1247,8 +1265,8 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     const beforeNativeAnalyze = await page.evaluate(() => { window.__oldNativeCard = document.querySelector('article.entry-card'); return { analyze: window.__mock.calls.analyze.length, webSpoken: window.__speech.spoken.length }; });
     await page.evaluate(() => {
       window.__nativeSpeech = { calls: [], stops: 0 };
-      window.zcj.speakText = (text, lang, pinyin) => {
-        const call = { text, lang, pinyin, settle: null };
+      window.zcj.speakText = (text, lang, pinyin, readings) => {
+        const call = { text, lang, pinyin, readings, settle: null };
         call.promise = new Promise((resolve) => { call.settle = resolve; });
         window.__nativeSpeech.calls.push(call);
         return call.promise;
@@ -1263,8 +1281,8 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     assert.equal(await entrySpeak.count(), 1, '原生桥可用时应渲染发音按钮');
     await entrySpeak.click();
     await page.waitForFunction(() => window.__nativeSpeech.calls.length === 1);
-    let nativeState = await page.evaluate(() => ({ calls: window.__nativeSpeech.calls.map((c) => ({ text: c.text, lang: c.lang, pinyin: c.pinyin })), stops: window.__nativeSpeech.stops }));
-    assert.deepStrictEqual(nativeState, { calls: [{ text: '练习', lang: 'zh-CN', pinyin: 'liàn xí' }], stops: 0 });
+    let nativeState = await page.evaluate(() => ({ calls: window.__nativeSpeech.calls.map((c) => ({ text: c.text, lang: c.lang, pinyin: c.pinyin, readings: c.readings })), stops: window.__nativeSpeech.stops }));
+    assert.deepStrictEqual(nativeState, { calls: [{ text: '练习', lang: 'zh-CN', pinyin: 'liàn xí', readings: undefined }], stops: 0 });
     assert.equal(await page.evaluate(() => window.__speech.spoken.length), beforeNativeAnalyze.webSpoken, 'Web Speech 同时存在时也不得抢占 Windows 原生朗读');
     assert.deepEqual(await entrySpeak.evaluate((b) => [b.innerText.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.classList.contains('is-speaking')]), ['停止', '停止朗读', 'true', true], '原生朗读期间也应显示停止态');
     await page.screenshot({ path: path.join(SHOTS, '27-native-speech.png') });
@@ -1312,6 +1330,71 @@ const mock = { entries, passage, passageAnnotation, passageAnswer, fallbackAnswe
     await page.evaluate(() => { const c = window.__nativeSpeech.calls[5]; c.settle({ ok: true }); c.settle = null; });
     await page.waitForFunction(() => document.querySelector('article.entry-card [data-action="speak"][data-speech-kind="entry"]')?.getAttribute('aria-pressed') === 'false');
     passed.push('词条朗读带上页面主读音：合成条目「神祇」以原文与 shén qí 交给原生桥，供 SAPI 按音素纠正多音字');
+
+    // AI 语义审音：默认关闭；开启后用浏览器真实界面呈现校正与本地回退徽标（注音结果由 mock 提供）。
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#settingsBtn:visible');
+    await page.locator('#settingsBtn').click();
+    await page.waitForSelector('#settingsDialog[open]');
+    assert.equal(await page.locator('#settingSemanticPinyin').isVisible(), true);
+    assert.equal(await page.locator('#settingSemanticPinyin').isChecked(), false, 'AI 语义审音设置默认关闭');
+    const semanticCopy = await page.locator('#semanticPinyinRow .setting-copy p').innerText();
+    assert.ok(semanticCopy.includes('仅复核汉典／萌典确认未收录的字词') && semanticCopy.includes('以及不查词条的整句和段落'), '设置说明应明确审音仅覆盖双词典确认未收录的字词与整句、段落');
+    assert.ok(semanticCopy.includes('任一词典查到就沿用词条读音') && semanticCopy.includes('查询异常也不审音'), '设置说明应写明任一词典命中或异常时不审音');
+    assert.ok((await page.locator('#settingsDialog .privacy-note').innerText()).includes('AI 语义审音」（仅针对词典确认未收录的字词与整句、段落）'), '隐私说明应告知审音只会把确认未收录字词与句段交给 AI');
+    await page.locator('#settingSemanticPinyin').check();
+    await page.locator('#settingAll').check();
+    await page.locator('#settingsSave').click();
+    await page.waitForFunction(() => !document.querySelector('#settingsDialog').open);
+    assert.equal(await page.locator('#toast').innerText(), '设置已保存，AI 语义审音将在下次解读时生效');
+    assert.deepEqual(await page.evaluate(() => ({ saved: window.__mock.settings.semanticPinyin, annotateAll: window.__mock.settings.annotateAll })), { saved: true, annotateAll: true });
+    passed.push('AI 审音设置：默认未勾选，隐私说明明示原文将交 AI，保存开启并提示下次解读生效');
+
+    await page.locator('#textInput').fill(reviewDemo);
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('.review-badge.is-ai');
+    assert.equal(await page.locator('.review-badge').innerText(), 'AI 审音 · 校正 1 处');
+    assert.ok((await page.locator('.review-badge').getAttribute('title')).includes('已校正 1 处读音'));
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.annotated-text ruby')).map((node) => [node.dataset.glyph, node.querySelector('rt').textContent])), [['齐', 'zhāi'], ['明', 'míng'], ['盛', 'shèng'], ['服', 'fú']], '审音后全文注音的「齐」应显示校正后的 zhāi，其余本地读音不变');
+    await page.waitForSelector('article.ai-card[data-result-kind="ai"] [data-action="speak"][data-speech-kind="answer"]');
+    await page.waitForTimeout(360); // 等结果卡淡入结束再留截图。
+    await page.screenshot({ path: path.join(SHOTS, '31-semantic-review.png') });
+    const beforeReviewNative = await page.evaluate(() => window.__nativeSpeech.calls.length);
+    await page.locator('[data-action="speak"][data-speech-kind="source"]').click();
+    await page.waitForFunction((n) => window.__nativeSpeech.calls.length === n + 1, beforeReviewNative);
+    assert.deepStrictEqual(await page.evaluate((n) => { const c = window.__nativeSpeech.calls[n]; return { text: c.text, lang: c.lang, pinyin: c.pinyin, readings: c.readings }; }, beforeReviewNative), { text: '齐明盛服', lang: 'zh-CN', pinyin: '', readings: ['zhāi', 'míng', 'shèng', 'fú'] }, '原文朗读必须把页面最终审定的 zhāi 逐字交给原生语音');
+    await page.evaluate((n) => { const c = window.__nativeSpeech.calls[n]; c.settle({ ok: true }); c.settle = null; }, beforeReviewNative);
+    await page.waitForFunction(() => document.querySelector('[data-action="speak"][data-speech-kind="source"]')?.getAttribute('aria-pressed') === 'false');
+    await page.locator('article.ai-card[data-result-kind="ai"] [data-action="speak"][data-speech-kind="answer"]').click();
+    await page.waitForFunction((n) => window.__nativeSpeech.calls.length === n + 2, beforeReviewNative);
+    const expectedReviewAnswerReadings = Array.from({ length: 52 }, () => '');
+    for (const index of [5, 36]) for (let offset = 0; offset < 4; offset += 1) expectedReviewAnswerReadings[index + offset] = ['zhāi', 'míng', 'shèng', 'fú'][offset];
+    expectedReviewAnswerReadings[13] = 'zhāi'; // 引号里的单字「齐」，只覆盖已校正的字。
+    const answerNative = await page.evaluate((n) => { const c = window.__nativeSpeech.calls[n + 1]; return { text: c.text, lang: c.lang, pinyin: c.pinyin, readings: c.readings }; }, beforeReviewNative);
+    assert.equal(answerNative.text, '一句话读懂 「齐明盛服」出自《中庸》。“齐”在这里读 zhāi，通“斋”，是斋戒的意思，不是整齐的齐。 细致拆解 “齐明盛服”指斋戒沐浴、穿戴庄重的礼服。');
+    assert.equal(answerNative.lang, 'zh-CN'); assert.equal(answerNative.pinyin, '');
+    assert.deepStrictEqual(answerNative.readings, expectedReviewAnswerReadings, '回答里的两处完整引文和唯一单字引语沿用审定读音，其余字交由原引擎按语境朗读');
+    await page.evaluate((n) => { const c = window.__nativeSpeech.calls[n + 1]; c.settle({ ok: true }); c.settle = null; }, beforeReviewNative);
+    await page.waitForFunction(() => document.querySelector('article.ai-card[data-result-kind="ai"] [data-action="speak"][data-speech-kind="answer"]')?.getAttribute('aria-pressed') === 'false');
+    passed.push('AI 审音界面：校正后徽标显示校正 1 处，「齐」的可见 ruby 为 zhāi，其余字保持本地读音');
+    passed.push('审音后的朗读：原文把 zhāi 逐字传出，回答只在完整引文与单字引语沿用校正，非候选字不强行指定读音');
+
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#settingsBtn:visible');
+    await page.evaluate(() => { window.__mock.reviewAsFallback = true; });
+    await page.locator('#textInput').fill(reviewDemo);
+    await page.locator('#analyzeBtn').click();
+    await page.waitForSelector('.review-badge.is-local');
+    assert.equal(await page.locator('.review-badge').innerText(), '本地注音');
+    assert.ok((await page.locator('.review-badge').getAttribute('title')).includes('已保留本地注音'));
+    assert.equal(await page.locator('.annotated-text ruby').first().locator('rt').innerText(), 'qí', '审音失败回退时仍显示本地读音');
+    const beforeFallbackNative = await page.evaluate(() => window.__nativeSpeech.calls.length);
+    await page.locator('[data-action="speak"][data-speech-kind="source"]').click();
+    await page.waitForFunction((n) => window.__nativeSpeech.calls.length === n + 1, beforeFallbackNative);
+    assert.deepStrictEqual(await page.evaluate((n) => { const c = window.__nativeSpeech.calls[n]; return { text: c.text, readings: c.readings }; }, beforeFallbackNative), { text: '齐明盛服', readings: ['qí', 'míng', 'shèng', 'fú'] }, '审音失败时朗读必须与页面一起保留本地读音');
+    await page.evaluate((n) => { const c = window.__nativeSpeech.calls[n]; c.settle({ ok: true }); c.settle = null; }, beforeFallbackNative);
+    await page.waitForFunction(() => document.querySelector('[data-action="speak"][data-speech-kind="source"]')?.getAttribute('aria-pressed') === 'false');
+    passed.push('AI 审音回退界面：返回本地注音时徽标与读音均明确显示本地结果');
 
     assert.deepEqual(errors, [], '页面不应出现未捕获异常或 console.error');
     fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify({ ok: true, checks: passed, errors }, null, 2));

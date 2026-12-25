@@ -12,7 +12,8 @@ let models = [];
 let listener = null;
 let enterListener = null;
 let activeTaskId = null;
-let activeAbort = null;
+// 一次解读可能并行发起释义和审音两个 AI 请求；全部登记，取消新任务时一并中止。
+let activePending = new Set();
 let followupTaskId = null;
 let followupAbort = null;
 let taskSequence = 0;
@@ -20,7 +21,11 @@ function storageGet() { try { return utools.dbStorage.getItem(STORAGE_KEY); } ca
 function storageSet(value) { try { utools.dbStorage.setItem(STORAGE_KEY, value); return true; } catch (_) { return false; } }
 settings = sanitizeSettings(storageGet());
 function emit(event) { if (typeof listener === 'function') { try { listener(event); } catch (_) {} } }
-function abortActive() { if (activeAbort) { const fn = activeAbort; activeAbort = null; try { fn(); } catch (_) {} } }
+function abortActive() {
+  const pending = Array.from(activePending);
+  activePending.clear();
+  pending.forEach((request) => { try { if (request && typeof request.abort === 'function') request.abort(); } catch (_) {} });
+}
 function abortFollowup() { if (followupAbort) { const fn = followupAbort; followupAbort = null; try { fn(); } catch (_) {} } }
 async function init() {
   nativeSpeech.stop();
@@ -53,13 +58,13 @@ function runTask(execute, taskId, failureMessage) {
     onEvent: (event) => { if (activeTaskId === id) emit({ ...event, taskId: id }); },
     onPending: (pending) => {
       if (activeTaskId !== id) { try { if (pending && typeof pending.abort === 'function') pending.abort(); } catch (_) {} return; }
-      activeAbort = () => { if (pending && typeof pending.abort === 'function') pending.abort(); };
+      if (pending && typeof pending.abort === 'function') activePending.add(pending);
     },
   })).then((result) => {
-    if (activeTaskId === id) { activeTaskId = null; activeAbort = null; }
+    if (activeTaskId === id) { activeTaskId = null; activePending.clear(); }
     return { ...result, taskId: id };
   }).catch((err) => {
-    if (activeTaskId === id) { activeTaskId = null; activeAbort = null; }
+    if (activeTaskId === id) { activeTaskId = null; activePending.clear(); }
     return { kind: 'ai-error', taskId: id, message: failureMessage, detail: String(err && err.message || err || '').slice(0, 180) };
   });
 }
@@ -93,9 +98,9 @@ function cancelFollowUp() { followupTaskId = null; abortFollowup(); }
 function lookupPublic(term) { return dictionary.lookup(String(term || '').trim()); }
 function copyText(text) { try { utools.copyText(String(text == null ? '' : text)); return true; } catch (_) { return false; } }
 function openExternal(url) { if (!/^https:\/\/(www\.)?(zdic\.net|moedict\.tw)\//i.test(String(url || ''))) return false; try { utools.shellOpenExternal(String(url)); return true; } catch (_) { return false; } }
-// Windows 把朗读文本、语言与词典显示的主读音交给受限的原生语音模块；停止只作用于本插件启动的朗读进程。
+// Windows 把朗读文本、语言、词头主读音及可选的逐字对齐读音交给受限的原生语音模块；停止只作用于本插件启动的朗读进程。
 // 仅 Windows 暴露原生桥，其余平台由页面继续使用 Web Speech。
-function speakText(text, lang, pinyin) { return nativeSpeech.speak(text, lang, pinyin); }
+function speakText(text, lang, pinyin, readings) { return nativeSpeech.speak(text, lang, pinyin, readings); }
 function stopSpeaking() { nativeSpeech.stop(); }
 try { if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', stopSpeaking); } catch (_) {}
 // 只把「超级面板选中文字」带入插件；从图标或指令进入时的 payload 可能是指令词，绝不当成原文填入。

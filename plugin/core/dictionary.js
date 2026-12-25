@@ -64,7 +64,9 @@ function createDictionaryClient(options) {
       if (primary && primary.source === 'moedict') notice = z.status === 'error' ? '汉典暂时没有回应，已采用萌典的释义。' : '汉典未收录这条，已由萌典补充。';
       else if (primary && z.entry && m.entry && z.entry.kind === 'char' && !z.entry.readings.some((r) => r.pinyin)) notice = '汉典读音不完整，可对照萌典。';
       const reason = primary ? null : (z.status === 'error' || m.status === 'error' ? 'unavailable' : 'miss');
-      return { found: !!primary, primary, secondary, statuses: { zdic: z.status, moedict: m.status }, notice, reason };
+      // 只有两个通道都明确答复未收录才是「确认未收录」；任一通道异常都不能据此请求语义审音。
+      const confirmedMiss = !primary && z.status === 'not-found' && m.status === 'not-found';
+      return { found: !!primary, primary, secondary, statuses: { zdic: z.status, moedict: m.status }, notice, reason, confirmedMiss };
     }, (val) => !(val && val.reason === 'unavailable'));
   }
   function clearCache() { cache.clear(); inflight.clear(); }

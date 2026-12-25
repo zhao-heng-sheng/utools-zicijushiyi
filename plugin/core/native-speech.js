@@ -1,5 +1,5 @@
 // Windows 原生语音后备：把页面提供的纯文本交给系统已安装的 SAPI 语音朗读。
-// 词典词头附带页面显示的注音时，先转成 SAPI 音素再经 SSML 朗读，避免引擎按自己的词典误选多音字读音。
+// 页面显示的注音（包括审音后逐字对齐的读音）先转成 SAPI 音素再经 SSML 朗读，避免引擎按自己的词典误选多音字读音。
 // 只向 PowerShell 传固定脚本与经 Base64 编码的 stdin；不拼接用户文本到命令行。
 const { spawn } = require('child_process');
 
@@ -50,6 +50,31 @@ const PINYIN_TONE_MARKS = {
   'ǖ': ['v', '1'], 'ǘ': ['v', '2'], 'ǚ': ['v', '3'], 'ǜ': ['v', '4'],
 };
 
+function toSapiSyllable(raw) {
+  const token = String(raw == null ? '' : raw).normalize('NFC').trim();
+  if (!token || /\s/.test(token)) return '';
+  let base = '';
+  let tone = '';
+  for (const ch of token.toLowerCase()) {
+    const marked = PINYIN_TONE_MARKS[ch];
+    if (marked) {
+      if (tone) return '';
+      base += marked[0];
+      tone = marked[1];
+    } else if (ch === 'ü') {
+      base += 'v';
+    } else if (ch >= 'a' && ch <= 'z') {
+      base += ch;
+    } else {
+      return '';
+    }
+  }
+  // 只有单韵母 ü 写成 v；SAPI 表没有 lve/nve，略、虐的韵母按 lue、nue 记。
+  if (base.endsWith('ve')) base = base.slice(0, -2) + 'ue';
+  if (!SAPI_SYLLABLES.has(base)) return '';
+  return base + ' ' + (tone || '5');
+}
+
 function toSapiPhonemes(text, rawPinyin) {
   const source = String(text == null ? '' : text).trim();
   const chars = Array.from(source);
@@ -61,28 +86,45 @@ function toSapiPhonemes(text, rawPinyin) {
   if (tokens.length !== chars.length) return '';
   const parts = [];
   for (const token of tokens) {
-    let base = '';
-    let tone = '';
-    for (const ch of token.toLowerCase()) {
-      const marked = PINYIN_TONE_MARKS[ch];
-      if (marked) {
-        if (tone) return '';
-        base += marked[0];
-        tone = marked[1];
-      } else if (ch === 'ü') {
-        base += 'v';
-      } else if (ch >= 'a' && ch <= 'z') {
-        base += ch;
-      } else {
-        return '';
-      }
-    }
-    // 只有单韵母 ü 写成 v；SAPI 表没有 lve/nve，略、虐的韵母按 lue、nue 记。
-    if (base.endsWith('ve')) base = base.slice(0, -2) + 'ue';
-    if (!SAPI_SYLLABLES.has(base)) return '';
-    parts.push(base + ' ' + (tone || '5'));
+    const syllable = toSapiSyllable(token);
+    if (!syllable) return '';
+    parts.push(syllable);
   }
   return parts.join(' ');
+}
+
+// 把逐字读音覆盖到带标点、拉丁字母或数字的整段原文。readings 只列汉字，须与原文汉字一一对应；
+// 没有读音或读音不受支持的汉字仍保留在普通文本片段里，让系统按整段语境处理。
+function toSapiSpeechSegments(rawText, rawReadings) {
+  const text = String(rawText == null ? '' : rawText);
+  const chars = Array.from(text);
+  if (!chars.length || !Array.isArray(rawReadings)) return [];
+  if (rawReadings.length !== chars.filter((ch) => HAN_CHAR.test(ch)).length) return [];
+  const segments = [];
+  let plain = '';
+  let readingIndex = 0;
+  let voiced = false;
+  const flush = () => {
+    if (plain) segments.push({ text: plain, ph: '' });
+    plain = '';
+  };
+  for (const ch of chars) {
+    if (!HAN_CHAR.test(ch)) {
+      plain += ch;
+      continue;
+    }
+    const rawReading = rawReadings[readingIndex++];
+    const ph = typeof rawReading === 'string' ? toSapiSyllable(rawReading) : '';
+    if (ph) {
+      flush();
+      segments.push({ text: ch, ph });
+      voiced = true;
+    } else {
+      plain += ch;
+    }
+  }
+  flush();
+  return voiced ? segments : [];
 }
 
 const PS_SCRIPT = [
@@ -98,6 +140,7 @@ const PS_SCRIPT = [
   "if ([string]::IsNullOrWhiteSpace($text)) { throw 'No speech text' }",
   "$lang = $env:ZCJ_SPEECH_LANG",
   "$speaker = New-Object System.Speech.Synthesis.SpeechSynthesizer",
+  "$segments = @($request.segments | Where-Object { $null -ne $_ })",
   "try {",
   "  $voices = @($speaker.GetInstalledVoices() | Where-Object { $_.Enabled })",
   "  $primary = ($lang -split '-')[0]",
@@ -108,8 +151,24 @@ const PS_SCRIPT = [
   "  $speaker.SelectVoice($selected.VoiceInfo.Name)",
   "  $speaker.Rate = 0",
   "  $speaker.Volume = 100",
-  "  if ($lang -eq 'zh-CN' -and $phonemes -notmatch '^[a-z]+ [1-5]( [a-z]+ [1-5])*$') { $phonemes = '' }",
-  "  if ($lang -eq 'zh-CN' -and -not [string]::IsNullOrEmpty($phonemes)) {",
+  "  if ($lang -eq 'zh-CN' -and $segments.Count -gt 0) {",
+  "    $ssml = '<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"zh-CN\">'",
+  "    foreach ($segment in $segments) {",
+  "      $segmentText = [string]$segment.text",
+  "      $segmentPh = [string]$segment.ph",
+  "      if ([string]::IsNullOrEmpty($segmentText)) { continue }",
+  "      $escapedSegment = [System.Security.SecurityElement]::Escape($segmentText)",
+  "      if ($segmentPh -match '^[a-z]+ [1-5]$') {",
+  "        $ssml += '<phoneme alphabet=\"sapi\" ph=\"' + $segmentPh + '\">' + $escapedSegment + '</phoneme>'",
+  "      } else {",
+  "        $ssml += $escapedSegment",
+  "      }",
+  "    }",
+  "    $ssml += '</speak>'",
+  "    try { $speaker.SpeakSsml($ssml) } catch { $speaker.Speak($text) }",
+  "  } elseif ($lang -eq 'zh-CN' -and $phonemes -notmatch '^[a-z]+ [1-5]( [a-z]+ [1-5])*$') {",
+  "    $speaker.Speak($text)",
+  "  } elseif ($lang -eq 'zh-CN' -and -not [string]::IsNullOrEmpty($phonemes)) {",
   "    $escaped = [System.Security.SecurityElement]::Escape($text)",
   "    $ssml = '<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"zh-CN\"><phoneme alphabet=\"sapi\" ph=\"' + $phonemes + '\">' + $escaped + '</phoneme></speak>'",
   "    try { $speaker.SpeakSsml($ssml) } catch { $speaker.Speak($text) }",
@@ -157,14 +216,15 @@ function createNativeSpeech(options) {
     }
   }
 
-  function speak(raw, rawLanguage, rawPinyin) {
+  function speak(raw, rawLanguage, rawPinyin, rawReadings) {
     stop();
     const text = String(raw == null ? '' : raw).trim();
     const lang = normalizeLanguage(rawLanguage);
     if (!text) return Promise.resolve({ ok: false, code: 'empty' });
     if (text.length > MAX_SPEECH_TEXT_LENGTH) return Promise.resolve({ ok: false, code: 'too-long' });
     if (platform !== 'win32') return Promise.resolve({ ok: false, code: 'unsupported' });
-    const phonemes = lang === 'zh-CN' ? toSapiPhonemes(text, rawPinyin) : '';
+    const segments = lang === 'zh-CN' ? toSapiSpeechSegments(text, rawReadings) : [];
+    const phonemes = lang === 'zh-CN' && !segments.length ? toSapiPhonemes(text, rawPinyin) : '';
     const gen = generation;
     return new Promise((resolve) => {
       pending = { resolve, gen };
@@ -198,7 +258,7 @@ function createNativeSpeech(options) {
       });
       try {
         if (typeof proc.stdin.on === 'function') proc.stdin.on('error', () => {});
-        const payload = JSON.stringify({ text, phonemes });
+        const payload = JSON.stringify(segments.length ? { text, phonemes: '', segments } : { text, phonemes });
         proc.stdin.end(Buffer.from(payload, 'utf8').toString('base64'));
       } catch (_) {
         try { if (typeof proc.kill === 'function') proc.kill(); } catch (_) {}
@@ -213,4 +273,4 @@ function createNativeSpeech(options) {
   return { speak, stop };
 }
 
-module.exports = { createNativeSpeech, normalizeLanguage, toSapiPhonemes, MAX_SPEECH_TEXT_LENGTH, PS_SCRIPT };
+module.exports = { createNativeSpeech, normalizeLanguage, toSapiPhonemes, toSapiSpeechSegments, toSapiSyllable, MAX_SPEECH_TEXT_LENGTH, PS_SCRIPT };

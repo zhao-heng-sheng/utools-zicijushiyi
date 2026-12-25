@@ -230,6 +230,70 @@
     return cleanSpeechText(text);
   }
 
+  // 将原文栏最终注音转成与朗读文本汉字一一对应的数组；数量或字不符时不给音素提示，绝不冒位错读。
+  function annotationSpeechReadings(annotation, text) {
+    var tokens = annotation && Array.isArray(annotation.tokens) ? annotation.tokens : [];
+    var chars = Array.from(cleanSpeechText(text));
+    var expected = chars.filter(function (ch) { return HAN_CHAR.test(ch); });
+    var readings = [], spoken = [];
+    tokens.forEach(function (token) {
+      if (!token || !token.isHan) return;
+      spoken.push(String(token.text || '').normalize('NFC'));
+      readings.push(String(token.pinyin || ''));
+    });
+    if (!expected.length || spoken.length !== expected.length) return null;
+    for (var i = 0; i < expected.length; i += 1) if (spoken[i] !== expected[i]) return null;
+    return readings;
+  }
+
+  // AI 回答里完整引用原文时沿用已审定的注音；对已校正的字，也覆盖单独放在引号里讨论的“齐”等写法。
+  // 返回值只含与回答汉字一一对应的读音槽（未指定为 ''），与原生 SAPI 分段接口的约定一致。
+  // 不给回答中其他位置的同形字擅自套音（例如“整齐”的齐不能被原文的 zhāi 带偏）。
+  function reviewedSpeechReadings(text, sourceText, annotation) {
+    var review = annotation && annotation.review;
+    if (!review || review.source !== 'ai') return null;
+    var speech = cleanSpeechText(text);
+    var source = cleanSpeechText(sourceText);
+    var sourceReadings = annotationSpeechReadings(annotation, source);
+    if (!speech || !source || !sourceReadings) return null;
+    var speechChars = Array.from(speech), sourceChars = Array.from(source);
+    var readings = speechChars.filter(function (ch) { return HAN_CHAR.test(ch); }).map(function () { return ''; });
+    var applied = false;
+    var at = 0;
+    while ((at = speech.indexOf(source, at)) !== -1) {
+      var slot = Array.from(speech.slice(0, at)).filter(function (ch) { return HAN_CHAR.test(ch); }).length;
+      var sourceIndex = 0;
+      sourceChars.forEach(function (ch) {
+        if (!HAN_CHAR.test(ch)) return;
+        if (slot < readings.length) { readings[slot] = sourceReadings[sourceIndex]; applied = true; }
+        slot += 1;
+        sourceIndex += 1;
+      });
+      at += source.length;
+    }
+    var corrections = Array.isArray(review.corrections) ? review.corrections : [];
+    var quotePairs = { '“': '”', '‘': '’', '「': '」', '『': '』', '"': '"', "'": "'" };
+    var counts = {}, sourceCounts = {};
+    corrections.forEach(function (item) { if (item && item.char) counts[item.char] = (counts[item.char] || 0) + 1; });
+    sourceChars.forEach(function (ch) { if (HAN_CHAR.test(ch)) sourceCounts[ch] = (sourceCounts[ch] || 0) + 1; });
+    corrections.forEach(function (item) {
+      // 原文内同字多现时，单字引语不能判断指哪一处，只处理已经完整引述的原文。
+      if (!item || !item.char || !item.to || counts[item.char] !== 1 || sourceCounts[item.char] !== 1) return;
+      var token = annotation.tokens && annotation.tokens[item.index];
+      if (!token || token.text !== item.char || String(token.pinyin || '') !== item.to) return;
+      for (var i = 0; i < speechChars.length; i += 1) {
+        if (speechChars[i] !== item.char) continue;
+        if (quotePairs[speechChars[i - 1]] !== speechChars[i + 1]) continue;
+        var ordinal = 0;
+        for (var j = 0; j < i; j += 1) if (HAN_CHAR.test(speechChars[j])) ordinal += 1;
+        if (readings[ordinal] && readings[ordinal] !== item.to) continue;
+        readings[ordinal] = item.to;
+        applied = true;
+      }
+    });
+    return applied ? readings : null;
+  }
+
   function speechLanguage(text) {
     return HAN_CHAR.test(String(text || '')) ? 'zh-CN' : 'en-US';
   }
@@ -289,7 +353,7 @@
     return chunks;
   }
 
-  var pure = { renderMarkdown: renderMarkdown, escapeHtml: escapeHtml, safeUrl: safeUrl, entryToPlainText: entryToPlainText, cleanSpeechText: cleanSpeechText, speechTextFromMarkdown: speechTextFromMarkdown, speechLanguage: speechLanguage, pickSpeechVoice: pickSpeechVoice, splitSpeechText: splitSpeechText };
+  var pure = { renderMarkdown: renderMarkdown, escapeHtml: escapeHtml, safeUrl: safeUrl, entryToPlainText: entryToPlainText, cleanSpeechText: cleanSpeechText, speechTextFromMarkdown: speechTextFromMarkdown, annotationSpeechReadings: annotationSpeechReadings, reviewedSpeechReadings: reviewedSpeechReadings, speechLanguage: speechLanguage, pickSpeechVoice: pickSpeechVoice, splitSpeechText: splitSpeechText };
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   if (typeof document === 'undefined') return;
 
@@ -424,7 +488,16 @@
     return entryPrimaryPinyin(result.entry);
   }
 
-  function startSpeech(kind, text, pinyin) {
+  // 原文按页面最终显示的逐字注音朗读（包括 AI 审音校正）；AI 回答沿用已复核的原文读音提示。
+  function speechReadings(kind, text) {
+    var result = state.currentResult;
+    if (!result) return null;
+    if (kind === 'source') return annotationSpeechReadings(result.annotation, text);
+    if (kind === 'answer' && result.kind === 'ai') return reviewedSpeechReadings(text, result.query, result.annotation);
+    return null;
+  }
+
+  function startSpeech(kind, text, pinyin, readings) {
     var chunks = splitSpeechText(text, SPEECH_CHUNK_LENGTH);
     if (!chunks.length) return;
     if (state.speech) stopSpeech();
@@ -436,9 +509,12 @@
     updateSpeechUi();
     var lang = speechLanguage(text);
     if (nativeBridge) {
-      // 把清理后的整段文字交给 preload 的 Windows 系统语音；词典发音另带显示的主读音作为音素提示。
+      // 把清理后的整段文字交给 preload 的 Windows 系统语音；词典词头带整词主读音，句子带逐字对齐的读音。
       var nativeResult;
-      try { nativeResult = nativeBridge.speakText(text, lang, pinyin || ''); }
+      try {
+        if (Array.isArray(readings) && readings.length) nativeResult = nativeBridge.speakText(text, lang, pinyin || '', readings);
+        else nativeResult = nativeBridge.speakText(text, lang, pinyin || '');
+      }
       catch (_) { if (state.speech === active) failSpeech(token, true); return; }
       Promise.resolve(nativeResult).then(function (outcome) {
         if (state.speech !== active) return;
@@ -485,12 +561,12 @@
     if (!text) return;
     if (state.speech && state.speech.key === kind) { stopSpeech(); return; }
     if (!canSpeak()) { showToast(SPEECH_ERROR_MESSAGE); return; }
-    startSpeech(kind, text, speechPinyin(kind));
+    startSpeech(kind, text, speechPinyin(kind), speechReadings(kind, text));
   }
 
   function initDom() {
     ['settingsBtn', 'textInput', 'clearBtn', 'charCount', 'analyzeBtn', 'resultRoot', 'settingsDialog', 'settingsForm',
-      'settingsClose', 'settingAi', 'modelSelect', 'modelRow', 'deepRow', 'settingDeep', 'settingAll', 'settingSynonyms', 'settingEnglish', 'settingRelated', 'settingsCancel',
+      'settingsClose', 'settingAi', 'modelSelect', 'modelRow', 'deepRow', 'settingDeep', 'settingSemanticPinyin', 'settingAll', 'settingSynonyms', 'settingEnglish', 'settingRelated', 'settingsCancel',
       'glossaryDialog', 'glossaryHeading', 'glossaryClose', 'glossaryBody', 'toast', 'mascotTemplate',
       'followupBtn', 'followupBackdrop', 'followupPanel', 'followupClose', 'followupMessages', 'followupInput', 'followupCount', 'followupSend', 'followupSendLabel', 'followupContextLabel'].forEach(function (id) {
       dom[id] = byId(id);
@@ -579,6 +655,14 @@
     labelWrap.appendChild(el('span', 'source-hint', hasHan ? '点击任意汉字，翻翻小笺' : '这段文字里没有汉字，直接看下面的解读'));
     head.appendChild(labelWrap);
     var tools = el('div', 'source-tools');
+    var review = annotation && annotation.review;
+    if (review && review.status !== 'skipped') {
+      var reviewedByAi = review.source === 'ai';
+      var corrected = reviewedByAi && review.status === 'applied' && review.changed > 0;
+      var badge = el('span', 'review-badge ' + (reviewedByAi ? 'is-ai' : 'is-local'), corrected ? 'AI 审音 · 校正 ' + review.changed + ' 处' : (reviewedByAi ? 'AI 审音 · 已复核' : '本地注音'));
+      badge.title = corrected ? 'AI 按整句语境复核多音字，已校正 ' + review.changed + ' 处读音' : (reviewedByAi ? 'AI 已按整句语境复核多音字，本地读音无需调整' : 'AI 审音未采用新读音，已保留本地注音');
+      tools.appendChild(badge);
+    }
     var rareChars = (annotation && annotation.rareChars) || [];
     if (rareChars.length) tools.appendChild(el('span', 'rare-summary', '生僻字 ' + rareChars.length + ' 个'));
     var speakSource = buildSpeechButton('source', speechPayload('source'), '朗读原文', '朗读原文', 'mode');
@@ -1860,6 +1944,7 @@
     var s = state.settings || {};
     dom.settingAi.checked = s.aiEnabled !== false;
     dom.settingDeep.checked = !!s.deepThinking;
+    dom.settingSemanticPinyin.checked = !!s.semanticPinyin;
     dom.settingAll.checked = !!s.annotateAll;
     dom.settingSynonyms.checked = s.showSynonyms !== false;
     dom.settingEnglish.checked = s.showEnglish !== false;
@@ -1890,6 +1975,7 @@
       aiEnabled: !!dom.settingAi.checked,
       model: dom.modelSelect.value || '',
       deepThinking: !!dom.settingDeep.checked,
+      semanticPinyin: !!dom.settingSemanticPinyin.checked,
       annotateAll: !!dom.settingAll.checked,
       showSynonyms: !!dom.settingSynonyms.checked,
       showEnglish: !!dom.settingEnglish.checked,
@@ -1903,7 +1989,8 @@
     }
     state.settings = Object.assign({}, state.settings, saved);
     closeDialog(dom.settingsDialog);
-    showToast('设置已保存');
+    var semanticChanged = !!before.semanticPinyin !== !!state.settings.semanticPinyin;
+    showToast(semanticChanged ? '设置已保存，AI 语义审音将在下次解读时生效' : '设置已保存');
     var viewChanged = ['annotateAll', 'showSynonyms', 'showEnglish', 'showRelated'].some(function (key) {
       return !!before[key] !== !!state.settings[key];
     });

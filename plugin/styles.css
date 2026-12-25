@@ -327,6 +327,8 @@ details > summary::-webkit-details-marker { display: none; }
 .source-hint { color: #9a9787; font-size: 11.5px; }
 .source-tools { display: flex; align-items: center; gap: 9px; }
 .rare-summary { color: #8a958a; font-size: 11.5px; white-space: nowrap; }
+.review-badge { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid #cfe0d7; border-radius: 999px; background: #f1f8f4; color: #416f60; font-size: 11px; font-weight: 600; line-height: 1.65; white-space: nowrap; }
+.review-badge.is-local { border-color: #e7d9c5; background: #fcf6eb; color: #8b7658; }
 .mode-toggle { border: 1px solid #d9d5c2; background: rgba(255,253,248,0.72); color: #5e7a6e; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; line-height: 1.65; cursor: pointer; transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease; white-space: nowrap; }
 .mode-toggle:hover { background: #edf6f0; border-color: #b8d5c9; color: #285f52; }
 .mode-toggle[aria-pressed="true"] { background: var(--moss); color: #fffdf7; border-color: var(--moss); }

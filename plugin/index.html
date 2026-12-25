@@ -108,6 +108,13 @@
           </div>
           <label class="switch"><input id="settingDeep" type="checkbox"><span class="switch-track"></span></label>
         </div>
+        <div class="setting-row setting-row-tight" id="semanticPinyinRow">
+          <div class="setting-copy">
+            <label for="settingSemanticPinyin">AI 语义审音</label>
+            <p>仅复核汉典／萌典确认未收录的字词，以及不查词条的整句和段落。按语境判断多音字，兼顾通假、古义和专名，例如「齐明」的「齐」读 zhāi。任一词典查到就沿用词条读音；查询异常也不审音。开启后需额外调用一次 AI，失败保留本地注音，默认关闭。</p>
+          </div>
+          <label class="switch"><input id="settingSemanticPinyin" type="checkbox"><span class="switch-track"></span></label>
+        </div>
         <div class="settings-divider"></div>
         <div class="settings-group-title">词典展示内容</div>
         <div class="setting-row" id="synonymsRow">
@@ -140,7 +147,7 @@
         </div>
         <div class="privacy-note">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.8 8.2 7 10 4.2-1.8 7-5.6 7-10V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8.8 12 2.2 2.2 4.2-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <p><strong>关于隐私</strong>查字词时，文字会发往汉典／萌典；查句段或点击「让 AI 补充释义」时，文字会交给 uTools 内置 AI。本插件只在本机保存这些偏好，不保存你查过的内容。</p>
+          <p><strong>关于隐私</strong>查字词时，文字会发往汉典／萌典；查句段、自动请 AI 释义、开启「AI 语义审音」（仅针对词典确认未收录的字词与整句、段落）或点击「让 AI 补充释义」时，文字会交给 uTools 内置 AI。本插件只在本机保存这些偏好，不保存你查过的内容。</p>
         </div>
       </div>
       <footer class="modal-foot">
